@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import categorization as cat
 from .config import get_settings
 from .database import SessionLocal, init_db
-from .routers import auth_router, banks, categories, dashboard, transactions
+from .routers import auth_router, banks, categories, dashboard, import_router, transactions
 
 settings = get_settings()
 
@@ -34,6 +34,7 @@ app.include_router(banks.router)
 app.include_router(transactions.router)
 app.include_router(categories.router)
 app.include_router(dashboard.router)
+app.include_router(import_router.router)
 
 
 @app.get("/api/health")

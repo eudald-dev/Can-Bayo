@@ -24,6 +24,7 @@ import { AuthService } from './auth.service';
             <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">📊 Resumen</a>
             <a routerLink="/pendientes" routerLinkActive="active">⏳ Pendientes</a>
             <a routerLink="/movimientos" routerLinkActive="active">📃 Movimientos</a>
+            <a routerLink="/importar" routerLinkActive="active">📥 Importar CSV</a>
             <a routerLink="/conexion" routerLinkActive="active">🏦 Conectar banco</a>
             <a routerLink="/ajustes" routerLinkActive="active">🏷️ Categorías</a>
           </nav>

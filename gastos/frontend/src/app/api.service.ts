@@ -96,4 +96,20 @@ export class ApiService {
   consents(): Observable<Consent[]> {
     return this.http.get<Consent[]>(`${BASE}/banks/consents`);
   }
+
+  // Importar CSV
+  importCsv(source: string, file: File): Observable<ImportResult> {
+    const fd = new FormData();
+    fd.append('source', source);
+    fd.append('file', file);
+    return this.http.post<ImportResult>(`${BASE}/import/csv`, fd);
+  }
+}
+
+export interface ImportResult {
+  fuente: string;
+  total_filas: number;
+  importados: number;
+  duplicados: number;
+  pendientes: number;
 }

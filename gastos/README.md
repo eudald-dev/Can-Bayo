@@ -46,7 +46,31 @@ Abre <http://localhost:4200>.
 
 ---
 
-## Cómo conectar tu banco (flujo real)
+## ¿Qué cuesta? (opciones gratis)
+
+Leer tu banco siempre pasa por un intermediario con licencia PSD2 (no existe
+"conexión directa" gratis para un particular). Vías gratuitas:
+
+| Vía | Gratis | Nota |
+|---|---|---|
+| **Importar CSV** (pantalla *Importar*) | ✅ garantizado | Tú descargas el extracto de Sabadell/Revolut y lo subes. Sin alta, sin comisiones. |
+| **GoCardless Bank Account Data** | ✅ si te admiten | Es el producto de *lectura de cuentas*, **no** "GoCardless Payments" (ese cobra 1%+0,20€, es para cobrar a clientes). |
+| **Enable Banking** (modo personal) | ✅ | Requiere revisión de la app y páginas públicas de términos/privacidad. |
+
+> ⚠️ Si en GoCardless ves un plan con comisión por transacción, estás en el
+> producto equivocado (Payments). El nuestro es **Bank Account Data**.
+
+## Importar extractos (CSV) — la vía 100% gratis
+
+1. **Sabadell:** banca online → Cuentas → Movimientos → Exportar/Descargar (Excel/CSV).
+2. **Revolut:** app o web → cuenta → Extracto (Statement) → formato Excel/CSV → descargar.
+3. En la app → **Importar CSV** → pon el nombre de la cuenta, elige el archivo, *Importar*.
+
+El importador detecta solo el separador (`,` o `;`), el formato de número
+(europeo `1.234,56` o anglosajón) y las columnas (fecha/concepto/importe, en
+español o inglés), y **evita duplicados** si subes el mismo extracto dos veces.
+
+## Cómo conectar tu banco (flujo real por API)
 
 1. En la app → **Conectar banco** → busca *Sabadell* o *Revolut* y pulsa.
 2. Te redirige a la web de tu banco: inicias sesión y confirmas con el **2FA** del móvil.
