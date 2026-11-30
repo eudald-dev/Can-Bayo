@@ -6,9 +6,12 @@ from sqlalchemy.orm import Session
 
 from .. import database as db
 from .. import schemas
+from ..auth import require_auth
 from ..deps import get_db
 
-router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
+router = APIRouter(
+    prefix="/api/dashboard", tags=["dashboard"], dependencies=[Depends(require_auth)]
+)
 
 
 @router.get("", response_model=schemas.DashboardOut)

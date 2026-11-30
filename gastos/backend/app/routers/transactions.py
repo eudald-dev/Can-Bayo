@@ -6,9 +6,12 @@ from sqlalchemy.orm import Session
 from .. import categorization as cat
 from .. import database as db
 from .. import schemas
+from ..auth import require_auth
 from ..deps import get_db
 
-router = APIRouter(prefix="/api/transactions", tags=["transactions"])
+router = APIRouter(
+    prefix="/api/transactions", tags=["transactions"], dependencies=[Depends(require_auth)]
+)
 
 
 @router.get("", response_model=list[schemas.TransactionOut])

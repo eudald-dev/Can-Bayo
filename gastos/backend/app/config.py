@@ -19,6 +19,12 @@ class Settings(BaseSettings):
     # CORS
     cors_origins: str = "http://localhost:4200,http://127.0.0.1:4200"
 
+    # Autenticación. Si defines APP_PASSWORD, la app pide contraseña para entrar.
+    # Si lo dejas vacío (p. ej. en local), la app es abierta.
+    app_password: str = ""
+    jwt_secret: str = ""  # vacío -> se genera uno aleatorio al arrancar
+    token_days: int = 30
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
@@ -26,6 +32,10 @@ class Settings(BaseSettings):
     @property
     def gocardless_configured(self) -> bool:
         return bool(self.gocardless_secret_id and self.gocardless_secret_key)
+
+    @property
+    def auth_required(self) -> bool:
+        return bool(self.app_password)
 
 
 @lru_cache

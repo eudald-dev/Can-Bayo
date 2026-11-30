@@ -4,9 +4,10 @@ from sqlalchemy.orm import Session
 from .. import database as db
 from .. import gocardless as gc
 from .. import schemas
+from ..auth import require_auth
 from ..deps import get_db
 
-router = APIRouter(prefix="/api/banks", tags=["banks"])
+router = APIRouter(prefix="/api/banks", tags=["banks"], dependencies=[Depends(require_auth)])
 
 
 @router.get("/institutions", response_model=list[schemas.InstitutionOut])

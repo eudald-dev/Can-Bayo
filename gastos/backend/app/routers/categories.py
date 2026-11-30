@@ -3,9 +3,12 @@ from sqlalchemy.orm import Session
 
 from .. import database as db
 from .. import schemas
+from ..auth import require_auth
 from ..deps import get_db
 
-router = APIRouter(prefix="/api/categories", tags=["categories"])
+router = APIRouter(
+    prefix="/api/categories", tags=["categories"], dependencies=[Depends(require_auth)]
+)
 
 
 @router.get("", response_model=list[schemas.CategoryOut])

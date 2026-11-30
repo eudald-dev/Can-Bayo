@@ -67,6 +67,22 @@ Abre <http://localhost:4200>.
 
 ---
 
+## Autenticación
+
+La app es de un solo usuario (tú). Para protegerla:
+
+1. En el `.env` del backend define una contraseña y un secreto de firma:
+   ```
+   APP_PASSWORD=tu-contraseña-larga
+   JWT_SECRET=$(openssl rand -hex 32)
+   ```
+2. Al arrancar, la app pedirá esa contraseña (pantalla de login). Sin token, la API
+   responde `401` a todo salvo el login.
+3. Si dejas `APP_PASSWORD` vacío, la app es **abierta** (solo para local).
+
+> Para varios usuarios o login con Google, el siguiente paso sería **Supabase Auth**;
+> esta base ya deja el backend preparado para verificar tokens.
+
 ## Producción con Supabase
 
 1. Crea un proyecto en <https://supabase.com>.

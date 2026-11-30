@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import categorization as cat
 from .config import get_settings
 from .database import SessionLocal, init_db
-from .routers import banks, categories, dashboard, transactions
+from .routers import auth_router, banks, categories, dashboard, transactions
 
 settings = get_settings()
 
@@ -29,6 +29,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth_router.router)
 app.include_router(banks.router)
 app.include_router(transactions.router)
 app.include_router(categories.router)
@@ -41,4 +42,5 @@ def health():
         "ok": True,
         "gocardless_configurado": settings.gocardless_configured,
         "base_datos": settings.database_url.split("://")[0],
+        "auth_required": settings.auth_required,
     }
