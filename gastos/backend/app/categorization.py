@@ -171,3 +171,19 @@ def learn_rule(session: Session, counterparty: str, description: str, category_i
             )
         )
     session.commit()
+
+
+def reclassify_pending(session: Session) -> int:
+    """Aplica las reglas (incluidas las recién aprendidas) a los pendientes.
+
+    Devuelve cuántos movimientos han dejado de estar pendientes.
+    """
+    fixed = 0
+    for txn in session.query(db.Transaction).filter(db.Transaction.status == "pendiente").all():
+        category_id = classify(session, txn.description, txn.counterparty)
+        if category_id is not None:
+            txn.category_id = category_id
+            txn.status = "auto"
+            fixed += 1
+    session.commit()
+    return fixed

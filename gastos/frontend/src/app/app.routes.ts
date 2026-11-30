@@ -11,12 +11,12 @@ import { LoginPage } from './pages/login';
 
 export const routes: Routes = [
   { path: 'login', component: LoginPage },
-  { path: '', component: DashboardPage, canActivate: [authGuard] },
-  { path: 'pendientes', component: PendientesPage, canActivate: [authGuard] },
-  { path: 'movimientos', component: MovimientosPage, canActivate: [authGuard] },
-  { path: 'importar', component: ImportarPage, canActivate: [authGuard] },
-  { path: 'conexion', component: ConectarPage, canActivate: [authGuard] },
-  { path: 'conexion/callback', component: CallbackPage, canActivate: [authGuard] },
-  { path: 'ajustes', component: AjustesPage, canActivate: [authGuard] },
+  { path: '', component: DashboardPage, canActivate: [authGuard], data: { title: 'Resumen' } },
+  { path: 'pendientes', component: PendientesPage, canActivate: [authGuard], data: { title: 'Pendientes' } },
+  { path: 'movimientos', component: MovimientosPage, canActivate: [authGuard], data: { title: 'Movimientos' } },
+  { path: 'importar', component: ImportarPage, canActivate: [authGuard], data: { title: 'Importar CSV' } },
+  { path: 'conexion', component: ConectarPage, canActivate: [authGuard], data: { title: 'Bancos' } },
+  { path: 'conexion/callback', component: CallbackPage, canActivate: [authGuard], data: { title: 'Conexión bancaria' } },
+  { path: 'ajustes', component: AjustesPage, canActivate: [authGuard], data: { title: 'Ajustes' } },
   { path: '**', redirectTo: '' },
 ];

@@ -130,5 +130,15 @@ class Transaction(Base):
     category: Mapped["Category | None"] = relationship()
 
 
+class AuthState(Base):
+    """`state` de una conexión bancaria en curso (protección anti-CSRF del redirect)."""
+
+    __tablename__ = "auth_states"
+
+    state: Mapped[str] = mapped_column(String, primary_key=True)
+    aspsp_name: Mapped[str] = mapped_column(String, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 def init_db() -> None:
     Base.metadata.create_all(bind=engine)

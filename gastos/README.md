@@ -99,6 +99,30 @@ un *Mock ASPSP* de prueba) → autorizas → vuelve y descarga tus movimientos.
 > HTTPS; en "Restricted Production" solo lees las cuentas/IBAN que tú añadas, que
 > para uso personal es justo lo que quieres.
 
+### Sandbox vs. tus bancos reales
+- Una aplicación **Sandbox** solo ve **bancos de prueba** (son de Finlandia: *Mock ASPSP*,
+  *Nordea*…). La pantalla *Bancos* lo detecta y muestra "Todos los países" automáticamente.
+- Para leer **tu Sabadell y tu Revolut de verdad** crea en el Control Panel una segunda
+  aplicación en **Production**. Para uso personal queda en *restricted production*: solo
+  podrás leer las cuentas que vincules tú en el panel. Usa su Application ID y su `.pem`.
+
+## Usarla en el móvil
+
+1. Arranca el frontend escuchando en tu red local: `npm run start:movil`.
+2. Averigua la IP de tu PC (`ipconfig` en Windows, `ipconfig getifaddr en0` en Mac),
+   por ejemplo `192.168.1.40`, y abre en el móvil `http://192.168.1.40:4200`
+   (móvil y PC en la misma wifi).
+3. **Añádela a la pantalla de inicio** (Safari → Compartir → *Añadir a pantalla de inicio*;
+   Chrome → menú → *Instalar app*). Se abre a pantalla completa, como una app.
+4. Para conectar el banco **desde el móvil**, el redirect no puede ser `localhost` (en el
+   móvil `localhost` es el propio móvil). Añade en tu aplicación de Enable Banking el redirect
+   `http://192.168.1.40:4200/conexion/callback` y pon ese mismo valor en
+   `ENABLE_REDIRECT_URL`. En Production es posible que te exija HTTPS: en ese caso habrá que
+   publicar la app (p. ej. con un dominio y certificado).
+
+> La comprobación de seguridad del redirect (`state`) se hace en el servidor, así que
+> funciona aunque el banco te devuelva desde su app a otro navegador.
+
 ## (Alternativa) Conectar con GoCardless por API
 
 1. En la app → **Conectar banco** → busca *Sabadell* o *Revolut* y pulsa.

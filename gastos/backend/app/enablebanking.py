@@ -94,11 +94,29 @@ class EnableBankingClient:
         return self._get("/application")
 
     def list_aspsps(self, country: str | None = None) -> list[dict]:
-        country = country or settings.default_country
-        return self._get(f"/aspsps?country={country}").get("aspsps", [])
+        """Lista bancos. Con country vacío devuelve todos (útil en Sandbox, donde
+        los bancos de prueba son de Finlandia: "Nordea", "Mock ASPSP"...)."""
+        path = f"/aspsps?country={country}" if country else "/aspsps"
+        return self._get(path).get("aspsps", [])
+
+    def _consent_days(self, aspsp_name: str, country: str) -> int:
+        """Días de consentimiento, sin pasar el máximo que permite el banco
+        (`maximum_consent_validity`, en segundos). Si se pide más, /auth falla."""
+        days = settings.enable_consent_days
+        try:
+            for a in self.list_aspsps(country):
+                if a.get("name") == aspsp_name and a.get("maximum_consent_validity"):
+                    max_days = int(a["maximum_consent_validity"]) // 86400
+                    if max_days > 0:
+                        days = min(days, max_days)
+                    break
+        except EnableBankingError:
+            pass
+        return days
 
     def start_auth(self, aspsp_name: str, country: str) -> dict:
-        valid_until = datetime.now(timezone.utc) + timedelta(days=settings.enable_consent_days)
+        days = self._consent_days(aspsp_name, country)
+        valid_until = datetime.now(timezone.utc) + timedelta(days=days)
         state = uuid.uuid4().hex
         body = {
             "access": {"valid_until": valid_until.isoformat()},
@@ -195,6 +213,18 @@ def _map_transaction(raw: dict) -> dict:
     }
 
 
+# Preferencia de tipos de saldo ISO 20022: disponible > contable > el primero.
+_BALANCE_PREFERENCE = ["ITAV", "CLAV", "XPCD", "ITBD", "CLBD", "OPBD"]
+
+
+def _pick_balance(balances: list[dict]) -> float | None:
+    if not balances:
+        return None
+    by_type = {b.get("balance_type"): b for b in balances}
+    chosen = next((by_type[t] for t in _BALANCE_PREFERENCE if t in by_type), balances[0])
+    return _num((chosen.get("balance_amount") or {}).get("amount"))
+
+
 def upsert_transactions(session: Session, account: db.Account, raw_txns: list[dict]) -> int:
     added = 0
     for raw in raw_txns:
@@ -230,8 +260,9 @@ def sync_account(session: Session, account: db.Account, days: int = 90) -> int:
 
     try:
         balances = client.get_account_balances(account.id).get("balances", [])
-        if balances:
-            account.balance = _num(balances[0].get("balance_amount", {}).get("amount", account.balance))
+        best = _pick_balance(balances)
+        if best is not None:
+            account.balance = best
     except EnableBankingError:
         pass
 
@@ -240,47 +271,74 @@ def sync_account(session: Session, account: db.Account, days: int = 90) -> int:
     return new
 
 
-def register_session_accounts(session: Session, code: str) -> list[db.Account]:
-    """Crea la sesión a partir del `code` del redirect y guarda las cuentas."""
-    result = client.create_session(code)
-    session_id = result.get("session_id", "")
-    aspsp = result.get("aspsp", {}) or {}
-    bank_name = aspsp.get("name", "Banco")
+EB_REF_PREFIX = "eb:"  # marca las sesiones de Enable Banking (para sincronizar solo esas)
 
-    # Guardamos una 'requisition' por sesión para registrar la caducidad.
+
+def _parse_datetime(value) -> datetime | None:
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def register_session_accounts(session: Session, code: str) -> list[db.Account]:
+    """Crea la sesión a partir del `code` del redirect y guarda las cuentas.
+
+    Respuesta de POST /sessions: {"session_id", "accounts": [{"uid", "account_id": {"iban"},
+    "name", "currency", ...}], "aspsp": {"name", "country"}, "access": {"valid_until"}}.
+    """
+    result = client.create_session(code)
+    session_id = result.get("session_id") or uuid.uuid4().hex
+    aspsp = result.get("aspsp") or {}
+    bank_name = aspsp.get("name", "Banco")
+    valid_until = _parse_datetime((result.get("access") or {}).get("valid_until"))
+
+    # Una 'requisition' por sesión: sirve para mostrar la caducidad del permiso.
     req = db.Requisition(
-        id=session_id or uuid.uuid4().hex,
-        reference=session_id,
-        institution_id=bank_name,
+        id=session_id,
+        reference=f"{EB_REF_PREFIX}{session_id}",
+        institution_id=f"{bank_name} ({aspsp.get('country', '')})".strip(),
         institution_name=bank_name,
         status="LN",
-        expires_at=datetime.now(timezone.utc) + timedelta(days=settings.enable_consent_days),
+        expires_at=valid_until
+        or datetime.now(timezone.utc) + timedelta(days=settings.enable_consent_days),
     )
     session.merge(req)
     session.flush()
 
     accounts: list[db.Account] = []
-    raw_accounts = result.get("accounts", [])
-    accounts_data = {a.get("uid"): a for a in result.get("accounts_data", []) if isinstance(a, dict)}
-
-    for acc in raw_accounts:
+    for acc in result.get("accounts", []):
         uid = _account_uid(acc)
         if not uid:
             continue
+        detail = acc if isinstance(acc, dict) and len(acc) > 1 else {}
+        if not detail:
+            try:
+                detail = client.get_account_details(uid)
+            except EnableBankingError:
+                detail = {}
         account = session.get(db.Account, uid)
         if account is None:
             account = db.Account(id=uid, requisition_id=req.id)
             session.add(account)
-        detail = acc if isinstance(acc, dict) else accounts_data.get(uid, {})
-        if not detail:
-            try:
-                detail = client.get_account_details(uid).get("account", {}) or client.get_account_details(uid)
-            except EnableBankingError:
-                detail = {}
-        account.iban = (detail.get("account_id") or {}).get("iban", account.iban or "")
+        account.requisition_id = req.id
+        account.iban = (detail.get("account_id") or {}).get("iban") or account.iban or ""
         account.name = detail.get("name") or detail.get("product") or account.name or "Cuenta"
-        account.currency = detail.get("currency", account.currency or "EUR")
+        account.currency = detail.get("currency") or account.currency or "EUR"
         account.institution_name = bank_name
         accounts.append(account)
     session.commit()
     return accounts
+
+
+def enable_banking_accounts(session: Session) -> list[db.Account]:
+    """Cuentas que vienen de Enable Banking (excluye CSV, demo y GoCardless)."""
+    return (
+        session.query(db.Account)
+        .join(db.Requisition, db.Account.requisition_id == db.Requisition.id)
+        .filter(db.Requisition.reference.like(f"{EB_REF_PREFIX}%"))
+        .all()
+    )

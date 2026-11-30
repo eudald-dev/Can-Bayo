@@ -1,70 +1,110 @@
 import { Component, inject, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../api.service';
+import { AuthService } from '../auth.service';
 import { Category } from '../models';
+import { IconComponent } from '../icon';
+import { StoreService } from '../store.service';
 
 @Component({
   selector: 'app-ajustes',
   standalone: true,
-  imports: [],
+  imports: [RouterLink, IconComponent],
   template: `
     <div class="page">
-      <h1>Categorías</h1>
-      <p class="sub">Edita las categorías en las que repartes tus gastos.</p>
+      <div class="page-head"><h1>Ajustes</h1></div>
 
-      <div class="grid">
-        @for (c of categories(); track c.id) {
-          <div class="chip" [style.borderColor]="c.color">
-            <span>{{ c.emoji }} {{ c.name }}</span>
-            @if (!c.kind.includes('ingreso')) { <small>gasto</small> } @else { <small>ingreso</small> }
-            <button (click)="remove(c)" title="Eliminar">✕</button>
+      <h2>Datos</h2>
+      <div class="list">
+        <a class="item" routerLink="/conexion">
+          <span class="avatar" style="--c:#4f46e5"><app-icon name="bank" [size]="20" /></span>
+          <div class="item-main"><div class="item-title">Conectar banco</div><div class="item-sub">Enable Banking · Sabadell, Revolut…</div></div>
+          <app-icon name="chevron" [size]="20" />
+        </a>
+        <a class="item" routerLink="/importar">
+          <span class="avatar" style="--c:#16a34a"><app-icon name="upload" [size]="20" /></span>
+          <div class="item-main"><div class="item-title">Importar CSV</div><div class="item-sub">Extractos descargados del banco</div></div>
+          <app-icon name="chevron" [size]="20" />
+        </a>
+      </div>
+
+      <h2>Categorías</h2>
+      <div class="list">
+        @for (c of store.categories(); track c.id) {
+          <div class="item">
+            <span class="avatar" [style.--c]="c.color">{{ c.emoji || '🏷️' }}</span>
+            <div class="item-main">
+              <div class="item-title">{{ c.name }}</div>
+              <div class="item-sub">{{ c.kind === 'ingreso' ? 'Ingreso' : 'Gasto' }}</div>
+            </div>
+            <button class="icon-btn" (click)="remove(c)" [attr.aria-label]="'Eliminar ' + c.name"><app-icon name="trash" [size]="19" /></button>
           </div>
         }
       </div>
 
       <h2>Nueva categoría</h2>
-      <div class="form">
-        <input #emoji placeholder="🙂" maxlength="2" class="emoji" />
-        <input #name placeholder="Nombre" class="name" />
-        <input #color type="color" value="#888888" />
-        <select #kind>
-          <option value="gasto">Gasto</option>
-          <option value="ingreso">Ingreso</option>
-        </select>
-        <button class="add" (click)="add(name.value, emoji.value, color.value, kind.value); name.value=''; emoji.value='';">
-          Añadir
+      <div class="card card-pad stack">
+        <div class="new">
+          <input class="input emoji" placeholder="🙂" maxlength="2" [value]="emoji()" (input)="emoji.set($any($event.target).value)" />
+          <input class="input" placeholder="Nombre (p. ej. Gimnasio)" [value]="name()" (input)="name.set($any($event.target).value)" />
+          <input class="color" type="color" [value]="color()" (input)="color.set($any($event.target).value)" aria-label="Color" />
+        </div>
+        <div class="segmented">
+          <button [class.active]="kind() === 'gasto'" (click)="kind.set('gasto')">Gasto</button>
+          <button [class.active]="kind() === 'ingreso'" (click)="kind.set('ingreso')">Ingreso</button>
+        </div>
+        <button class="btn btn-primary btn-block" (click)="add()" [disabled]="!name().trim()">
+          <app-icon name="plus" [size]="20" /> Añadir categoría
         </button>
       </div>
+
+      @if (auth.authRequired() && auth.token()) {
+        <h2>Sesión</h2>
+        <button class="btn btn-block btn-danger" (click)="logout()"><app-icon name="logout" [size]="20" /> Cerrar sesión</button>
+      }
     </div>
   `,
   styles: [`
-    .sub { color:var(--muted); }
-    .grid { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 24px; }
-    .chip { display:flex; align-items:center; gap:8px; padding:8px 12px; border:2px solid var(--border);
-            border-radius:999px; background:var(--surface); }
-    .chip small { color:var(--muted); font-size:11px; }
-    .chip button { border:none; background:none; color:var(--muted); cursor:pointer; font-size:14px; }
-    .form { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-    .form input, .form select { padding:9px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); }
-    .emoji { width:52px; text-align:center; } .name { min-width:200px; }
-    .add { border:none; background:var(--accent); color:#fff; padding:9px 16px; border-radius:8px; cursor:pointer; }
+    .new { display:grid; grid-template-columns:56px 1fr 48px; gap:8px; }
+    .emoji { text-align:center; padding:0; font-size:22px; }
+    .color { width:48px; height:48px; padding:4px; border:1px solid var(--border); border-radius:14px; background:var(--surface); }
   `],
 })
 export class AjustesPage {
   private api = inject(ApiService);
-  categories = signal<Category[]>([]);
+  private router = inject(Router);
+  auth = inject(AuthService);
+  store = inject(StoreService);
+  emoji = signal('');
+  name = signal('');
+  color = signal('#4f46e5');
+  kind = signal<'gasto' | 'ingreso'>('gasto');
 
-  constructor() { this.load(); }
+  constructor() { this.store.loadCategories(true); }
 
-  load() { this.api.categories().subscribe((c) => this.categories.set(c)); }
-
-  add(name: string, emoji: string, color: string, kind: string) {
-    if (!name.trim()) return;
-    this.api.createCategory({ name: name.trim(), emoji, color, kind: kind as Category['kind'] })
-      .subscribe({ next: () => this.load(), error: (e) => alert(e?.error?.detail || 'Error') });
+  add() {
+    const name = this.name().trim();
+    if (!name) return;
+    this.api.createCategory({ name, emoji: this.emoji(), color: this.color(), kind: this.kind() }).subscribe({
+      next: () => {
+        this.name.set(''); this.emoji.set('');
+        this.store.loadCategories(true);
+        this.store.toast('Categoría creada');
+      },
+      error: (e) => this.store.toast(e?.error?.detail || 'No se pudo crear'),
+    });
   }
 
   remove(c: Category) {
-    if (!confirm(`¿Eliminar "${c.name}"? Sus movimientos volverán a pendientes.`)) return;
-    this.api.deleteCategory(c.id).subscribe({ next: () => this.load(), error: (e) => alert(e?.error?.detail || 'Error') });
+    if (!confirm(`¿Eliminar "${c.name}"? Sus movimientos volverán a Pendientes.`)) return;
+    this.api.deleteCategory(c.id).subscribe({
+      next: () => { this.store.loadCategories(true); this.store.refreshPending(); this.store.toast('Categoría eliminada'); },
+      error: (e) => this.store.toast(e?.error?.detail || 'No se pudo eliminar'),
+    });
+  }
+
+  logout() {
+    this.auth.logout();
+    this.router.navigate(['/login']);
   }
 }

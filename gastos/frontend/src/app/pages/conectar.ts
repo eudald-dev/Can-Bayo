@@ -1,151 +1,199 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ApiService, EbAspsp } from '../api.service';
 import { Account, Consent } from '../models';
 import { EurPipe } from '../eur.pipe';
+import { IconComponent } from '../icon';
+import { StoreService, timeAgo } from '../store.service';
 
 @Component({
   selector: 'app-conectar',
   standalone: true,
-  imports: [EurPipe],
+  imports: [EurPipe, IconComponent, RouterLink],
   template: `
     <div class="page">
-      <h1>Conectar banco</h1>
-      <p class="sub">Vía <b>Enable Banking</b> (gratis para uso personal). Autorizas en tu banco con
-        tu 2FA y la app lee tus movimientos. El permiso caduca cada ~90 días (es ley PSD2).</p>
+      <div class="page-head"><h1>Bancos</h1></div>
 
-      @if (!ebOk()) {
-        <div class="warn">
-          ⚠️ El backend aún no tiene configurado Enable Banking
-          (<code>ENABLE_APPLICATION_ID</code> y <code>ENABLE_PRIVATE_KEY_PATH</code> en el
-          <code>.env</code>). Añádelos y reinicia el backend.
+      @if (ebOk() === false) {
+        <div class="alert warn">
+          <app-icon name="alert" [size]="20" />
+          <div>Falta configurar Enable Banking en el backend: <code>ENABLE_APPLICATION_ID</code> y
+            <code>ENABLE_PRIVATE_KEY_PATH</code> en el <code>.env</code>. Después reinicia el backend.</div>
         </div>
       }
 
-      <h2>Cuentas conectadas</h2>
-      @if (accounts().length === 0) { <p class="empty">Todavía no hay ninguna cuenta.</p> }
-      <div class="accs">
-        @for (a of accounts(); track a.id) {
-          <div class="acc">
-            <div>
-              <div class="an">{{ a.name }} · {{ a.institution_name }}</div>
-              <div class="ai">{{ a.iban }}</div>
+      <h2>Tus cuentas</h2>
+      @if (accounts().length === 0) {
+        <div class="card empty"><div class="big">🏦</div><b>Aún no hay cuentas</b>Conecta tu banco abajo o importa un CSV.</div>
+      } @else {
+        <div class="list">
+          @for (a of accounts(); track a.id) {
+            <div class="item">
+              <span class="avatar" [style.--c]="isCsv(a) ? '#16a34a' : '#4f46e5'"><app-icon [name]="isCsv(a) ? 'file' : 'wallet'" [size]="20" /></span>
+              <div class="item-main">
+                <div class="item-title">{{ a.name }}</div>
+                <div class="item-sub">{{ isCsv(a) ? 'Importada por CSV' : a.institution_name + ' · ' + ago(a.last_synced_at) }}</div>
+              </div>
+              @if (isCsv(a)) { <span class="badge">CSV</span> } @else { <span class="amount">{{ a.balance | eur }}</span> }
             </div>
-            <div class="ab">{{ a.balance | eur }}</div>
-          </div>
-        }
-      </div>
-      @if (accounts().length > 0) {
-        <button class="sync" (click)="sync()" [disabled]="syncing()">
-          {{ syncing() ? 'Sincronizando…' : '🔄 Sincronizar movimientos' }}
-        </button>
-        @if (syncMsg()) { <span class="syncmsg">{{ syncMsg() }}</span> }
-      }
-
-      @if (consents().length > 0) {
-        <h2>Consentimientos (PSD2)</h2>
-        <ul class="consents">
-          @for (c of consents(); track c.requisition_id) {
-            <li><b>{{ c.banco }}</b> — {{ c.status }}
-              @if (c.caduca) { · caduca el {{ c.caduca.slice(0,10) }} }
-            </li>
           }
-        </ul>
+        </div>
+        <button class="btn btn-primary btn-block" (click)="sync()" [disabled]="syncing() || !ebOk()">
+          <app-icon name="refresh" [size]="20" /> {{ syncing() ? 'Sincronizando…' : 'Sincronizar ahora' }}
+        </button>
       }
 
-      <h2>Añadir un banco</h2>
-      @if (loadError()) { <div class="warn">{{ loadError() }}</div> }
-      <input class="search" placeholder="Buscar banco (Sabadell, Revolut, Mock…)"
-             (input)="filter.set($any($event.target).value)" />
-      <div class="banks">
-        @for (i of filtered(); track i.name) {
-          <button class="bank" (click)="connect(i)" [disabled]="connecting()">
-            @if (i.logo) { <img [src]="i.logo" alt="" /> }
-            <span>{{ i.name }}</span>
-          </button>
-        }
-      </div>
-      @if (banks().length === 0 && ebOk() && !loadError()) {
-        <p class="empty">Cargando bancos…</p>
+      @if (consents().length) {
+        <h2>Permisos del banco</h2>
+        <div class="list">
+          @for (c of consents(); track c.requisition_id) {
+            <div class="item">
+              <div class="item-main">
+                <div class="item-title">{{ c.banco }}</div>
+                <div class="item-sub">@if (c.caduca) { Caduca el {{ c.caduca.slice(0, 10) }} } @else { Sin fecha de caducidad }</div>
+              </div>
+              @if (daysLeft(c.caduca); as left) {
+                <span class="badge" [class.ok]="left.d > 15" [class.warn]="left.d <= 15 && left.d > 0" [class.danger]="left.d <= 0">
+                  {{ left.d > 0 ? left.d + ' días' : 'caducado' }}
+                </span>
+              }
+            </div>
+          }
+        </div>
+        <p class="lead small">Por ley (PSD2) el permiso dura como máximo ~90 días. Cuando caduque, vuelve a conectar el banco.</p>
       }
+
+      <h2>Conectar un banco</h2>
+      <div class="segmented">
+        <button [class.active]="country() === 'ES'" (click)="loadBanks('ES')">España</button>
+        <button [class.active]="country() === ''" (click)="loadBanks('')">Todos los países</button>
+      </div>
+      @if (note()) { <div class="alert accent"><app-icon name="alert" [size]="20" /><div>{{ note() }}</div></div> }
+      <div class="search">
+        <app-icon name="search" [size]="18" />
+        <input class="input" type="search" placeholder="Buscar banco (Sabadell, Revolut…)"
+               (input)="filter.set($any($event.target).value)" />
+      </div>
+      @if (error()) { <div class="alert danger"><app-icon name="alert" [size]="20" /><div>{{ error() }}</div></div> }
+      @if (loadingBanks()) {
+        <div class="skeleton"></div><div class="skeleton"></div>
+      } @else if (filtered().length) {
+        <div class="list">
+          @for (b of filtered(); track b.name + b.country) {
+            <button class="item" (click)="connect(b)" [disabled]="connecting()">
+              @if (b.logo) { <img class="logo" [src]="b.logo" alt="" loading="lazy" /> }
+              @else { <span class="avatar muted"><app-icon name="bank" [size]="20" /></span> }
+              <div class="item-main">
+                <div class="item-title">{{ b.name }}</div>
+                <div class="item-sub">{{ b.country }}@if (b.sandbox) { · banco de pruebas }</div>
+              </div>
+              <app-icon name="chevron" [size]="20" />
+            </button>
+          }
+        </div>
+      } @else if (ebOk()) {
+        <p class="lead">No hay bancos que coincidan.</p>
+      }
+
+      <a class="item card" routerLink="/importar">
+        <span class="avatar" style="--c:#16a34a"><app-icon name="upload" [size]="20" /></span>
+        <div class="item-main">
+          <div class="item-title">Importar extracto CSV</div>
+          <div class="item-sub">La vía 100% gratis, sin conectar el banco</div>
+        </div>
+        <app-icon name="chevron" [size]="20" />
+      </a>
     </div>
   `,
   styles: [`
-    .sub { color:var(--muted); max-width:680px; }
-    .warn { background:#fff3cd; color:#7a5c00; padding:12px 16px; border-radius:12px; border:1px solid #ffe08a; margin:12px 0; }
-    .warn code { background:#00000010; padding:1px 4px; border-radius:4px; }
-    .empty { color:var(--muted); }
-    .accs { display:flex; flex-direction:column; gap:8px; margin:10px 0; }
-    .acc { display:flex; justify-content:space-between; align-items:center; background:var(--surface);
-           border:1px solid var(--border); border-radius:12px; padding:14px 16px; }
-    .an { font-weight:600; } .ai { color:var(--muted); font-size:13px; }
-    .ab { font-weight:700; font-variant-numeric:tabular-nums; }
-    .sync { margin-top:8px; padding:10px 16px; border:none; border-radius:10px; background:var(--accent); color:#fff; cursor:pointer; }
-    .syncmsg { margin-left:12px; color:var(--muted); }
-    .consents { line-height:1.8; }
-    .search { width:100%; max-width:420px; padding:10px 12px; border:1px solid var(--border); border-radius:10px;
-              background:var(--surface); color:var(--text); margin:8px 0 16px; }
-    .banks { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px; }
-    .bank { display:flex; align-items:center; gap:10px; padding:12px 14px; border:1px solid var(--border);
-            border-radius:12px; background:var(--surface); color:var(--text); cursor:pointer; text-align:left; }
-    .bank:hover { border-color:var(--accent); }
-    .bank:disabled { opacity:.5; }
-    .bank img { width:28px; height:28px; object-fit:contain; border-radius:6px; }
+    .logo { width:42px; height:42px; border-radius:12px; object-fit:contain; background:#fff; border:1px solid var(--border); flex-shrink:0; }
+    .small { font-size:13px; padding:0 4px; }
+    .item.card { border:1px solid var(--border); }
   `],
 })
 export class ConectarPage {
   private api = inject(ApiService);
-  ebOk = signal(false);
+  private store = inject(StoreService);
+  ebOk = signal<boolean | null>(null);
   accounts = signal<Account[]>([]);
   consents = signal<Consent[]>([]);
   banks = signal<EbAspsp[]>([]);
+  country = signal<'ES' | ''>('ES');
   filter = signal('');
+  note = signal('');
+  error = signal('');
   syncing = signal(false);
-  syncMsg = signal('');
   connecting = signal(false);
-  loadError = signal('');
+  loadingBanks = signal(false);
+  ago = timeAgo;
 
-  filtered = () => {
-    const f = this.filter().toLowerCase();
-    const list = this.banks();
-    if (!f) return list.slice(0, 40);
-    return list.filter((i) => i.name.toLowerCase().includes(f)).slice(0, 40);
-  };
+  filtered = computed(() => {
+    const f = this.filter().trim().toLowerCase();
+    const list = f ? this.banks().filter((b) => b.name.toLowerCase().includes(f)) : this.banks();
+    return list.slice(0, 60);
+  });
 
   constructor() {
-    this.api.accounts().subscribe((a) => this.accounts.set(a));
-    this.api.consents().subscribe((c) => this.consents.set(c));
+    this.loadAccounts();
     this.api.ebStatus().subscribe((s) => {
       this.ebOk.set(s.configured);
-      if (s.configured) {
-        this.api.ebAspsps().subscribe({
-          next: (list) => this.banks.set(list),
-          error: (e) => this.loadError.set('No se pudieron cargar los bancos: ' + (e?.error?.detail || '')),
-        });
-      }
+      if (s.configured) this.loadBanks('ES', true);
     });
   }
 
-  connect(i: EbAspsp) {
-    this.connecting.set(true);
-    this.api.ebConnect(i.name, i.country).subscribe({
-      next: (r) => {
-        localStorage.setItem('eb_state', r.state);
-        window.location.href = r.url; // a la web del banco para autorizar
+  loadAccounts() {
+    this.api.accounts().subscribe((a) => this.accounts.set(a));
+    this.api.consents().subscribe((c) => this.consents.set(c.filter((x) => x.status !== 'manual')));
+  }
+
+  /** Con autoFallback, si no hay bancos de España (típico en Sandbox) muestra todos. */
+  loadBanks(country: 'ES' | '', autoFallback = false) {
+    this.country.set(country);
+    this.note.set('');
+    this.error.set('');
+    this.loadingBanks.set(true);
+    this.api.ebAspsps(country).subscribe({
+      next: (list) => {
+        if (!list.length && autoFallback && country === 'ES') {
+          this.note.set('Tu aplicación de Enable Banking está en modo de pruebas (Sandbox): sus bancos de prueba son de Finlandia. Elige «Mock ASPSP» para probar. Para tus bancos reales necesitarás la aplicación en Producción.');
+          this.loadBanks('');
+          return;
+        }
+        this.banks.set(list);
+        this.loadingBanks.set(false);
       },
-      error: (e) => { this.loadError.set(e?.error?.detail || 'No se pudo iniciar la conexión.'); this.connecting.set(false); },
+      error: (e) => { this.error.set('No se pudieron cargar los bancos: ' + (e?.error?.detail || 'error de red')); this.loadingBanks.set(false); },
+    });
+  }
+
+  connect(b: EbAspsp) {
+    this.connecting.set(true);
+    this.error.set('');
+    this.api.ebConnect(b.name, b.country).subscribe({
+      next: (r) => {
+        window.location.href = r.url; // web del banco para autorizar con tu 2FA
+      },
+      error: (e) => { this.error.set(e?.error?.detail || 'No se pudo iniciar la conexión.'); this.connecting.set(false); },
     });
   }
 
   sync() {
     this.syncing.set(true);
-    this.syncMsg.set('');
     this.api.ebSync().subscribe({
       next: (r) => {
-        this.syncMsg.set(`${r.nuevos} movimiento(s) nuevo(s).`);
         this.syncing.set(false);
-        this.api.accounts().subscribe((a) => this.accounts.set(a));
+        this.store.toast(r.errores?.length ? `Sincronizado con ${r.errores.length} error(es)` : `${r.nuevos} movimiento(s) nuevo(s)`);
+        this.store.refreshPending();
+        this.loadAccounts();
       },
-      error: () => { this.syncMsg.set('Error al sincronizar.'); this.syncing.set(false); },
+      error: () => { this.syncing.set(false); this.store.toast('Error al sincronizar'); },
     });
+  }
+
+  isCsv(a: Account) { return a.id.startsWith('csv:'); }
+
+  daysLeft(iso: string | null): { d: number } | null {
+    if (!iso) return null;
+    return { d: Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000) };
   }
 }

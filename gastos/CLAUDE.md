@@ -35,6 +35,9 @@ gastos/
         ├── app.ts, app.routes.ts, app.config.ts
         ├── api.service.ts, auth.service.ts, auth.interceptor.ts, auth.guard.ts
         ├── models.ts, eur.pipe.ts
+        ├── store.service.ts  # estado compartido (categorías, nº pendientes, toast) + utilidades de fecha
+        ├── icon.ts           # iconos SVG inline (<app-icon name="...">)
+        ├── category-sheet.ts # hoja inferior para asignar categoría (Pendientes y Movimientos)
         └── pages/            # dashboard, pendientes, movimientos, conectar, callback,
                               #   importar, ajustes, login
 ```
@@ -50,7 +53,7 @@ uvicorn app.main:app --reload --port 8000   # API en /api, docs en /docs
 npm install
 npm start        # ng serve con proxy /api -> localhost:8000, en localhost:4200
 ```
-**Tests** (backend): `cd gastos/backend && pytest -q` — deben pasar todos (15+).
+**Tests** (backend): `cd gastos/backend && pytest -q` — deben pasar todos (19+).
 Tras cambios en el frontend, **compila**: `cd gastos/frontend && npm run build`.
 
 ## Configuración (`.env` en `gastos/backend`, ver `.env.example`)
@@ -70,6 +73,25 @@ Tras cambios en el frontend, **compila**: `cd gastos/frontend && npm run build`.
 - **Clasificación:** reglas aprendidas (prioridad 100) ganan a las por defecto (500).
   Al asignar un pendiente se crea una regla (`learn_rule`).
 
+## Diseño (mobile-first)
+- La app se usa sobre todo en el **móvil**: barra de pestañas inferior en <900px, menú lateral
+  en escritorio. Es instalable (manifest + iconos en `frontend/public/`).
+- **Sistema de diseño global en `src/styles.scss`** (tokens CSS, modo oscuro, `.card`, `.list`,
+  `.item`, `.avatar`, `.chip`, `.segmented`, `.btn`, `.alert`, `.sheet`, `.toast`…). Los
+  componentes reutilizan esas clases; sus estilos propios deben ser pequeños (límite de 4 kB
+  por componente en `angular.json`).
+- Táctil: objetivos ≥44px, inputs a 16px (evita el zoom de iOS), `safe-area` para el notch.
+- Hay **un único `<router-outlet>`** en `app.ts` (con dos, cada página se crearía dos veces).
+- `npm run start:movil` sirve en la red local para probar desde el teléfono.
+
+## Enable Banking (verificado contra el ejemplo oficial)
+Coincide con `enablebanking-api-samples/python_example/account_information.py`: JWT RS256
+(`kid`=application id, `iss`/`aud`, 1 h), `GET /aspsps` → `aspsps`, `POST /auth` → `url`,
+`POST /sessions {code}` → `session_id` + `accounts[].uid`, `/balances`, `/transactions` con
+`date_from` y `continuation_key`. Además: `valid_until` se recorta a `maximum_consent_validity`
+del banco; el `state` se valida en servidor (tabla `auth_states`, un solo uso, 30 min);
+`/api/eb/sync` solo toca cuentas de sesiones Enable Banking (`reference` empieza por `eb:`).
+
 ## Convenciones / reglas
 - **Prueba antes de dar algo por hecho**: corre `pytest` y `npm run build`; si falla, dilo.
 - Producto y comentarios en **español**; código y nombres técnicos en inglés está bien.
@@ -78,9 +100,8 @@ Tras cambios en el frontend, **compila**: `cd gastos/frontend && npm run build`.
 - No crear PRs salvo que el usuario lo pida. Commit/push solo en la rama de desarrollo.
 
 ## Hoja de ruta (lo siguiente, por prioridad)
-1. **Probar el flujo en vivo de Enable Banking** (Sandbox → Mock ASPSP). El conector se
-   construyó sin poder probar la API real; si algún formato de respuesta difiere, ajustar
-   `enablebanking.py` (`_map_transaction`, `register_session_accounts`).
+1. **Probar el flujo en vivo de Enable Banking** (Sandbox → "Todos los países" → Mock ASPSP)
+   y después crear la aplicación de **Production** para los bancos reales (Sabadell, Revolut).
 2. **Evolución mensual + presupuestos por categoría** (gráfico mes a mes, límite por
    categoría con aviso).
 3. Cron/sincronización automática y aviso de caducidad del consentimiento (90 días).

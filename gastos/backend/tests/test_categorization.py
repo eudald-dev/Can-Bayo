@@ -62,3 +62,18 @@ def test_prioridad_aprendida_gana_a_default():
     cat.learn_rule(s, "AMAZON PRIME", "AMAZON PRIME ES", susc.id)
     cid = cat.classify(s, "AMAZON PRIME ES MADRID", "AMAZON PRIME")
     assert cat_name(s, cid) == "Suscripciones"
+
+
+def test_al_aprender_se_reclasifican_los_pendientes_parecidos():
+    s = make_session()
+    acc_req = db.Requisition(id="r", reference="r", institution_id="x")
+    s.add(acc_req)
+    s.add(db.Account(id="a", requisition_id="r"))
+    for i in range(3):
+        s.add(db.Transaction(account_id="a", external_id=f"g{i}", amount=-30.0,
+                             description="CUOTA", counterparty="GIMNASIO ZEN", status="pendiente"))
+    s.commit()
+    ocio = s.query(db.Category).filter_by(name="Ocio y cultura").first()
+    cat.learn_rule(s, "GIMNASIO ZEN", "CUOTA", ocio.id)
+    assert cat.reclassify_pending(s) == 3
+    assert s.query(db.Transaction).filter_by(status="pendiente").count() == 0

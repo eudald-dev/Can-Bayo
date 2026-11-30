@@ -1,97 +1,152 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../api.service';
-import { Category, Transaction } from '../models';
+import { Transaction } from '../models';
 import { EurPipe } from '../eur.pipe';
+import { CategorySheetComponent } from '../category-sheet';
+import { IconComponent } from '../icon';
+import { StoreService, dayLabel } from '../store.service';
+
+type StatusFilter = '' | 'pendiente' | 'auto' | 'manual';
 
 @Component({
   selector: 'app-movimientos',
   standalone: true,
-  imports: [EurPipe],
+  imports: [EurPipe, CategorySheetComponent, IconComponent],
   template: `
     <div class="page">
-      <h1>Movimientos</h1>
-      <div class="filters">
-        <select (change)="setStatus($any($event.target).value)">
-          <option value="">Todos los estados</option>
-          <option value="pendiente">Pendientes</option>
-          <option value="auto">Automáticos</option>
-          <option value="manual">Manuales</option>
-        </select>
-        <select (change)="setCat($any($event.target).value)">
-          <option value="">Todas las categorías</option>
-          @for (c of categories(); track c.id) {
-            <option [value]="c.id">{{ c.emoji }} {{ c.name }}</option>
-          }
-        </select>
+      <div class="page-head"><h1>Movimientos</h1></div>
+
+      <div class="search">
+        <app-icon name="search" [size]="18" />
+        <input class="input" type="search" placeholder="Buscar comercio o concepto"
+               [value]="query()" (input)="query.set($any($event.target).value)" />
       </div>
 
-      <div class="list">
-        @for (t of items(); track t.id) {
-          <div class="row">
-            <div class="d">{{ t.booking_date }}</div>
-            <div class="c">
-              <div class="name">{{ t.counterparty || t.description }}</div>
-              @if (t.counterparty) { <div class="desc">{{ t.description }}</div> }
-            </div>
-            <select class="cat" (change)="reassign(t, $any($event.target).value)">
-              <option value="" [selected]="!t.category_id">— sin categoría —</option>
-              @for (c of categories(); track c.id) {
-                <option [value]="c.id" [selected]="t.category_id === c.id">{{ c.emoji }} {{ c.name }}</option>
-              }
-            </select>
-            <div class="st" [attr.data-s]="t.status">{{ t.status }}</div>
-            <div class="a" [class.neg]="t.amount < 0">{{ t.amount | eur }}</div>
+      <div class="chips">
+        @if (catFilter(); as c) {
+          <button class="chip active" (click)="clearCat()">{{ c.emoji }} {{ c.name }} <app-icon name="x" [size]="14" /></button>
+        }
+        @for (s of statuses; track s.id) {
+          <button class="chip" [class.active]="status() === s.id" (click)="setStatus(s.id)">{{ s.label }}</button>
+        }
+      </div>
+
+      @if (loading()) {
+        <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+      } @else if (filtered().length === 0) {
+        <div class="card empty"><div class="big">🔍</div><b>Nada por aquí</b>No hay movimientos con estos filtros.</div>
+      } @else {
+        <div class="summary">
+          <span>{{ filtered().length }} movimientos</span>
+          <span class="num">Gastos {{ totalOut() | eur }}</span>
+        </div>
+        @for (g of groups(); track g.day) {
+          <div class="group-head">{{ g.label }}</div>
+          <div class="list">
+            @for (t of g.items; track t.id) {
+              <button class="item" (click)="selected.set(t)">
+                <span class="avatar" [class.muted]="!t.category" [style.--c]="t.category?.color">{{ t.category?.emoji || '⏳' }}</span>
+                <div class="item-main">
+                  <div class="item-title">{{ t.counterparty || t.description || 'Movimiento' }}</div>
+                  <div class="item-sub">
+                    {{ t.category?.name || 'Pendiente' }}@if (t.status === 'auto') { · auto }
+                  </div>
+                </div>
+                <span class="amount" [class.pos]="t.amount > 0">{{ t.amount | eur }}</span>
+              </button>
+            }
           </div>
         }
-        @if (items().length === 0) { <p class="empty">No hay movimientos con estos filtros.</p> }
-      </div>
+      }
     </div>
+
+    <app-category-sheet [txn]="selected()" [categories]="store.categories()" [allowRemove]="true"
+                        (picked)="assign($event.id, $event.learn)" (removed)="unassign()" (closed)="selected.set(null)" />
   `,
-  styles: [`
-    .filters { display:flex; gap:10px; margin:12px 0 16px; flex-wrap:wrap; }
-    select { padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); }
-    .list { display:flex; flex-direction:column; }
-    .row { display:grid; grid-template-columns:100px 1fr 190px 90px 110px; gap:12px; align-items:center;
-           padding:12px 8px; border-bottom:1px solid var(--border); }
-    @media (max-width:820px){ .row{ grid-template-columns:1fr 1fr; } .d,.st{ display:none; } }
-    .d { color:var(--muted); font-size:13px; }
-    .name { font-weight:600; }
-    .desc { color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .cat { width:100%; }
-    .st { font-size:12px; text-transform:uppercase; color:var(--muted); }
-    .st[data-s="pendiente"]{ color:#e6a700; font-weight:600; }
-    .a { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
-    .a.neg { color:#e53935; }
-    .empty { color:var(--muted); padding:16px 0; }
-  `],
+  styles: [`.summary { display:flex; justify-content:space-between; font-size:13px; color:var(--muted); padding:0 4px; }`],
 })
 export class MovimientosPage {
   private api = inject(ApiService);
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
+  store = inject(StoreService);
+
   items = signal<Transaction[]>([]);
-  categories = signal<Category[]>([]);
-  private status = '';
-  private cat = '';
+  loading = signal(true);
+  query = signal('');
+  status = signal<StatusFilter>('');
+  catId = signal<number | null>(null);
+  selected = signal<Transaction | null>(null);
+
+  statuses: { id: StatusFilter; label: string }[] = [
+    { id: '', label: 'Todos' },
+    { id: 'pendiente', label: 'Pendientes' },
+    { id: 'auto', label: 'Automáticos' },
+    { id: 'manual', label: 'Manuales' },
+  ];
+
+  catFilter = computed(() => this.store.category(this.catId()));
+
+  filtered = computed(() => {
+    const q = this.query().trim().toLowerCase();
+    if (!q) return this.items();
+    return this.items().filter((t) =>
+      `${t.counterparty} ${t.description} ${t.category?.name ?? ''}`.toLowerCase().includes(q));
+  });
+
+  groups = computed(() => {
+    const out: { day: string; label: string; items: Transaction[] }[] = [];
+    for (const t of this.filtered()) {
+      const day = t.booking_date ?? '';
+      let g = out[out.length - 1];
+      if (!g || g.day !== day) { g = { day, label: dayLabel(t.booking_date), items: [] }; out.push(g); }
+      g.items.push(t);
+    }
+    return out;
+  });
+
+  totalOut = computed(() => this.filtered().reduce((s, t) => (t.amount < 0 ? s - t.amount : s), 0));
 
   constructor() {
-    this.api.categories().subscribe((c) => this.categories.set(c));
-    this.load();
+    this.store.loadCategories();
+    this.route.queryParamMap.subscribe((p) => {
+      const c = p.get('cat');
+      this.catId.set(c ? Number(c) : null);
+      this.load();
+    });
   }
 
   load() {
-    const f: Record<string, string> = {};
-    if (this.status) f['status'] = this.status;
-    if (this.cat) f['category_id'] = this.cat;
-    this.api.transactions(f).subscribe((t) => this.items.set(t));
+    const f: Record<string, string> = { limit: '1000' };
+    if (this.status()) f['status'] = this.status();
+    if (this.catId()) f['category_id'] = String(this.catId());
+    this.api.transactions(f).subscribe((t) => { this.items.set(t); this.loading.set(false); });
   }
 
-  setStatus(v: string) { this.status = v; this.load(); }
-  setCat(v: string) { this.cat = v; this.load(); }
+  setStatus(s: StatusFilter) { this.status.set(s); this.load(); }
+  clearCat() { this.router.navigate([], { queryParams: {} }); }
 
-  reassign(t: Transaction, value: string) {
-    if (!value) {
-      this.api.unassign(t.id).subscribe(() => this.load());
-    } else {
-      this.api.assign(t.id, +value, true).subscribe(() => this.load());
-    }
+  assign(categoryId: number, learn: boolean) {
+    const t = this.selected();
+    if (!t) return;
+    this.selected.set(null);
+    this.api.assign(t.id, categoryId, learn).subscribe(() => {
+      const c = this.store.category(categoryId);
+      this.store.toast(`Ahora en ${c?.emoji ?? ''} ${c?.name ?? ''}`.trim());
+      this.store.refreshPending();
+      this.load();
+    });
+  }
+
+  unassign() {
+    const t = this.selected();
+    if (!t) return;
+    this.selected.set(null);
+    this.api.unassign(t.id).subscribe(() => {
+      this.store.toast('Movido a pendientes');
+      this.store.refreshPending();
+      this.load();
+    });
   }
 }

@@ -64,6 +64,8 @@ def assign(txn_id: int, body: schemas.AssignIn, session: Session = Depends(get_d
 
     if body.learn:
         cat.learn_rule(session, txn.counterparty, txn.description, body.category_id)
+        # Lo aprendido se aplica ya a los demás pendientes parecidos.
+        cat.reclassify_pending(session)
     session.refresh(txn)
     return txn
 

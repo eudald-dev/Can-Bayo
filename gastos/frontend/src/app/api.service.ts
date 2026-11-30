@@ -134,6 +134,7 @@ export interface EbAspsp {
   name: string;
   country: string;
   logo: string;
+  sandbox?: boolean;
 }
 
 export interface ImportResult {
