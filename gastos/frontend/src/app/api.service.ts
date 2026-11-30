@@ -97,6 +97,30 @@ export class ApiService {
     return this.http.get<Consent[]>(`${BASE}/banks/consents`);
   }
 
+  // Enable Banking
+  ebStatus() {
+    return this.http.get<{ configured: boolean; application_id: string }>(`${BASE}/eb/status`);
+  }
+
+  ebAspsps(country = 'ES'): Observable<EbAspsp[]> {
+    return this.http.get<EbAspsp[]>(`${BASE}/eb/aspsps?country=${country}`);
+  }
+
+  ebConnect(aspspName: string, country = 'ES') {
+    return this.http.post<{ url: string; authorization_id: string; state: string }>(
+      `${BASE}/eb/connect`,
+      { aspsp_name: aspspName, country },
+    );
+  }
+
+  ebCallback(code: string, state = ''): Observable<Account[]> {
+    return this.http.post<Account[]>(`${BASE}/eb/callback`, { code, state });
+  }
+
+  ebSync() {
+    return this.http.post<{ nuevos: number; errores: unknown[] }>(`${BASE}/eb/sync`, {});
+  }
+
   // Importar CSV
   importCsv(source: string, file: File): Observable<ImportResult> {
     const fd = new FormData();
@@ -104,6 +128,12 @@ export class ApiService {
     fd.append('file', file);
     return this.http.post<ImportResult>(`${BASE}/import/csv`, fd);
   }
+}
+
+export interface EbAspsp {
+  name: string;
+  country: string;
+  logo: string;
 }
 
 export interface ImportResult {

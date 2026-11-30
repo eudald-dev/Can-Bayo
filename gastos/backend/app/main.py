@@ -6,7 +6,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import categorization as cat
 from .config import get_settings
 from .database import SessionLocal, init_db
-from .routers import auth_router, banks, categories, dashboard, import_router, transactions
+from .routers import (
+    auth_router,
+    banks,
+    categories,
+    dashboard,
+    enable_router,
+    import_router,
+    transactions,
+)
 
 settings = get_settings()
 
@@ -35,6 +43,7 @@ app.include_router(transactions.router)
 app.include_router(categories.router)
 app.include_router(dashboard.router)
 app.include_router(import_router.router)
+app.include_router(enable_router.router)
 
 
 @app.get("/api/health")
@@ -42,6 +51,7 @@ def health():
     return {
         "ok": True,
         "gocardless_configurado": settings.gocardless_configured,
+        "enable_banking_configurado": settings.enable_configured,
         "base_datos": settings.database_url.split("://")[0],
         "auth_required": settings.auth_required,
     }

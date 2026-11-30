@@ -6,12 +6,19 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    # GoCardless
+    # GoCardless (conector alternativo; cerrado a altas nuevas desde 2025)
     gocardless_secret_id: str = ""
     gocardless_secret_key: str = ""
     gocardless_redirect_url: str = "http://localhost:4200/conexion/callback"
     gocardless_base_url: str = "https://bankaccountdata.gocardless.com/api/v2"
     default_country: str = "ES"
+
+    # Enable Banking (conector principal)
+    enable_application_id: str = ""
+    enable_private_key_path: str = ""  # ruta al .pem descargado al registrar la app
+    enable_base_url: str = "https://api.enablebanking.com"
+    enable_redirect_url: str = "http://localhost:4200/conexion/callback"
+    enable_consent_days: int = 90
 
     # DB
     database_url: str = "sqlite:///./gastos.db"
@@ -32,6 +39,10 @@ class Settings(BaseSettings):
     @property
     def gocardless_configured(self) -> bool:
         return bool(self.gocardless_secret_id and self.gocardless_secret_key)
+
+    @property
+    def enable_configured(self) -> bool:
+        return bool(self.enable_application_id and self.enable_private_key_path)
 
     @property
     def auth_required(self) -> bool:

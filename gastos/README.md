@@ -70,7 +70,36 @@ El importador detecta solo el separador (`,` o `;`), el formato de número
 (europeo `1.234,56` o anglosajón) y las columnas (fecha/concepto/importe, en
 español o inglés), y **evita duplicados** si subes el mismo extracto dos veces.
 
-## Cómo conectar tu banco (flujo real por API)
+## Conexión automática con Enable Banking (conector principal)
+
+Enable Banking es gratis para uso personal y es la vía recomendada (GoCardless ya
+no admite altas nuevas).
+
+**1. Registro (lo haces tú, una vez):**
+- Entra en <https://enablebanking.com/> → *Get started* → crea tu cuenta.
+- En el Control Panel → *API applications* → *Add a new application*:
+  - **Environment:** Sandbox (para probar) — luego Production.
+  - **Clave:** *Generate in the browser … and export private key*. Guarda el `.pem`
+    que se descarga; **no se puede volver a descargar y no debe subirse a git**.
+  - **Application name:** lo que quieras (p. ej. `Mis Gastos`).
+  - **Allowed redirect URLs:** `http://localhost:4200/conexion/callback` (exacto).
+- Apunta el **Application ID** (un UUID) que te asigna.
+
+**2. Configura el backend** (`.env`):
+```
+ENABLE_APPLICATION_ID=tu-application-id
+ENABLE_PRIVATE_KEY_PATH=./enablebanking_private.pem   # ruta al .pem que descargaste
+ENABLE_REDIRECT_URL=http://localhost:4200/conexion/callback
+```
+
+**3. Usa la app:** pantalla *Conectar banco* → busca tu banco (en Sandbox aparece
+un *Mock ASPSP* de prueba) → autorizas → vuelve y descarga tus movimientos.
+
+> Producción requiere que Enable Banking revise tu aplicación y que el redirect sea
+> HTTPS; en "Restricted Production" solo lees las cuentas/IBAN que tú añadas, que
+> para uso personal es justo lo que quieres.
+
+## (Alternativa) Conectar con GoCardless por API
 
 1. En la app → **Conectar banco** → busca *Sabadell* o *Revolut* y pulsa.
 2. Te redirige a la web de tu banco: inicias sesión y confirmas con el **2FA** del móvil.

@@ -1,5 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { ApiService } from '../api.service';
 
 @Component({
@@ -30,27 +30,43 @@ import { ApiService } from '../api.service';
 })
 export class CallbackPage {
   private api = inject(ApiService);
-  private router = inject(Router);
   state = signal<'loading' | 'ok' | 'error'>('loading');
   nAccounts = signal(0);
   errorMsg = signal('');
 
   constructor() {
-    const reqId = localStorage.getItem('requisition_id');
-    if (!reqId) {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code');
+    const state = params.get('state') || '';
+    const error = params.get('error');
+
+    if (error) {
       this.state.set('error');
-      this.errorMsg.set('No encontramos la solicitud de conexión. Empieza de nuevo.');
+      this.errorMsg.set('El banco rechazó o canceló la autorización (' + error + ').');
       return;
     }
-    this.api.callback(reqId).subscribe({
+    if (!code) {
+      this.state.set('error');
+      this.errorMsg.set('No recibimos el código de autorización. Vuelve a empezar la conexión.');
+      return;
+    }
+    // Comprobación anti-CSRF: el state debe coincidir con el que guardamos.
+    const expected = localStorage.getItem('eb_state');
+    if (expected && state && expected !== state) {
+      this.state.set('error');
+      this.errorMsg.set('La verificación de seguridad (state) no coincide. Inténtalo de nuevo.');
+      return;
+    }
+
+    this.api.ebCallback(code, state).subscribe({
       next: (accounts) => {
         this.nAccounts.set(accounts.length);
         this.state.set('ok');
-        localStorage.removeItem('requisition_id');
+        localStorage.removeItem('eb_state');
       },
       error: (e) => {
         this.state.set('error');
-        this.errorMsg.set(e?.error?.detail || 'Error desconocido. Puede que no completaras la autorización.');
+        this.errorMsg.set(e?.error?.detail || 'Error al crear la sesión. Puede que no completaras la autorización.');
       },
     });
   }

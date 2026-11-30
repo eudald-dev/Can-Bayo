@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
-import { ApiService } from '../api.service';
-import { Account, Consent, Institution } from '../models';
+import { ApiService, EbAspsp } from '../api.service';
+import { Account, Consent } from '../models';
 import { EurPipe } from '../eur.pipe';
 
 @Component({
@@ -10,12 +10,14 @@ import { EurPipe } from '../eur.pipe';
   template: `
     <div class="page">
       <h1>Conectar banco</h1>
+      <p class="sub">Vía <b>Enable Banking</b> (gratis para uso personal). Autorizas en tu banco con
+        tu 2FA y la app lee tus movimientos. El permiso caduca cada ~90 días (es ley PSD2).</p>
 
-      @if (!gocardlessOk()) {
+      @if (!ebOk()) {
         <div class="warn">
-          ⚠️ Aún no has configurado las claves de GoCardless en el backend
-          (<code>GOCARDLESS_SECRET_ID</code> / <code>GOCARDLESS_SECRET_KEY</code> en el
-          <code>.env</code>). Puedes probar igualmente el <b>Banco de pruebas</b> una vez las pongas.
+          ⚠️ El backend aún no tiene configurado Enable Banking
+          (<code>ENABLE_APPLICATION_ID</code> y <code>ENABLE_PRIVATE_KEY_PATH</code> en el
+          <code>.env</code>). Añádelos y reinicia el backend.
         </div>
       }
 
@@ -41,11 +43,9 @@ import { EurPipe } from '../eur.pipe';
 
       @if (consents().length > 0) {
         <h2>Consentimientos (PSD2)</h2>
-        <p class="sub">Por ley el permiso caduca y hay que volver a autorizar cada ~90 días.</p>
         <ul class="consents">
           @for (c of consents(); track c.requisition_id) {
-            <li>
-              <b>{{ c.banco }}</b> — estado {{ c.status }}
+            <li><b>{{ c.banco }}</b> — {{ c.status }}
               @if (c.caduca) { · caduca el {{ c.caduca.slice(0,10) }} }
             </li>
           }
@@ -53,22 +53,26 @@ import { EurPipe } from '../eur.pipe';
       }
 
       <h2>Añadir un banco</h2>
-      <input class="search" placeholder="Buscar banco (Sabadell, Revolut…)"
+      @if (loadError()) { <div class="warn">{{ loadError() }}</div> }
+      <input class="search" placeholder="Buscar banco (Sabadell, Revolut, Mock…)"
              (input)="filter.set($any($event.target).value)" />
       <div class="banks">
-        @for (i of filtered(); track i.id) {
-          <button class="bank" (click)="connect(i)">
+        @for (i of filtered(); track i.name) {
+          <button class="bank" (click)="connect(i)" [disabled]="connecting()">
             @if (i.logo) { <img [src]="i.logo" alt="" /> }
             <span>{{ i.name }}</span>
           </button>
         }
       </div>
+      @if (banks().length === 0 && ebOk() && !loadError()) {
+        <p class="empty">Cargando bancos…</p>
+      }
     </div>
   `,
   styles: [`
-    .warn { background:#fff3cd; color:#7a5c00; padding:12px 16px; border-radius:12px; border:1px solid #ffe08a; margin-bottom:16px; }
+    .sub { color:var(--muted); max-width:680px; }
+    .warn { background:#fff3cd; color:#7a5c00; padding:12px 16px; border-radius:12px; border:1px solid #ffe08a; margin:12px 0; }
     .warn code { background:#00000010; padding:1px 4px; border-radius:4px; }
-    .sub { color:var(--muted); }
     .empty { color:var(--muted); }
     .accs { display:flex; flex-direction:column; gap:8px; margin:10px 0; }
     .acc { display:flex; justify-content:space-between; align-items:center; background:var(--surface);
@@ -84,47 +88,58 @@ import { EurPipe } from '../eur.pipe';
     .bank { display:flex; align-items:center; gap:10px; padding:12px 14px; border:1px solid var(--border);
             border-radius:12px; background:var(--surface); color:var(--text); cursor:pointer; text-align:left; }
     .bank:hover { border-color:var(--accent); }
+    .bank:disabled { opacity:.5; }
     .bank img { width:28px; height:28px; object-fit:contain; border-radius:6px; }
   `],
 })
 export class ConectarPage {
   private api = inject(ApiService);
-  gocardlessOk = signal(false);
+  ebOk = signal(false);
   accounts = signal<Account[]>([]);
   consents = signal<Consent[]>([]);
-  institutions = signal<Institution[]>([]);
+  banks = signal<EbAspsp[]>([]);
   filter = signal('');
   syncing = signal(false);
   syncMsg = signal('');
+  connecting = signal(false);
+  loadError = signal('');
 
   filtered = () => {
     const f = this.filter().toLowerCase();
-    const list = this.institutions();
-    if (!f) return list.slice(0, 30);
-    return list.filter((i) => i.name.toLowerCase().includes(f)).slice(0, 30);
+    const list = this.banks();
+    if (!f) return list.slice(0, 40);
+    return list.filter((i) => i.name.toLowerCase().includes(f)).slice(0, 40);
   };
 
   constructor() {
-    this.api.health().subscribe((h) => this.gocardlessOk.set(h.gocardless_configurado));
     this.api.accounts().subscribe((a) => this.accounts.set(a));
     this.api.consents().subscribe((c) => this.consents.set(c));
-    this.api.institutions().subscribe({
-      next: (i) => this.institutions.set(i),
-      error: () => this.institutions.set([]),
+    this.api.ebStatus().subscribe((s) => {
+      this.ebOk.set(s.configured);
+      if (s.configured) {
+        this.api.ebAspsps().subscribe({
+          next: (list) => this.banks.set(list),
+          error: (e) => this.loadError.set('No se pudieron cargar los bancos: ' + (e?.error?.detail || '')),
+        });
+      }
     });
   }
 
-  connect(i: Institution) {
-    this.api.connect(i.id, i.name).subscribe((r) => {
-      localStorage.setItem('requisition_id', r.requisition_id);
-      window.location.href = r.link; // redirige a la web del banco para autorizar
+  connect(i: EbAspsp) {
+    this.connecting.set(true);
+    this.api.ebConnect(i.name, i.country).subscribe({
+      next: (r) => {
+        localStorage.setItem('eb_state', r.state);
+        window.location.href = r.url; // a la web del banco para autorizar
+      },
+      error: (e) => { this.loadError.set(e?.error?.detail || 'No se pudo iniciar la conexión.'); this.connecting.set(false); },
     });
   }
 
   sync() {
     this.syncing.set(true);
     this.syncMsg.set('');
-    this.api.sync().subscribe({
+    this.api.ebSync().subscribe({
       next: (r) => {
         this.syncMsg.set(`${r.nuevos} movimiento(s) nuevo(s).`);
         this.syncing.set(false);
