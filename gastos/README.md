@@ -1,0 +1,99 @@
+# Mis Gastos
+
+App para controlar tus gastos conectando **Banco Sabadell** y **Revolut** (y casi cualquier
+banco europeo) vía **open banking (PSD2)**. Cada movimiento se asigna automáticamente a una
+categoría; lo que no se reconoce queda en **Pendientes** para que lo clasifiques tú, y la app
+**aprende** de tus decisiones.
+
+- **Backend:** FastAPI + SQLAlchemy (SQLite en local, Postgres/Supabase en producción).
+- **Frontend:** Angular 20 (standalone + signals).
+- **Datos bancarios:** GoCardless Bank Account Data (antes Nordigen), plan gratuito.
+
+---
+
+## 1. Conseguir las claves de GoCardless (gratis)
+
+1. Crea una cuenta en <https://bankaccountdata.gocardless.com>.
+2. Entra en **Developers → User secrets → Create new**.
+3. Copia el `secret_id` y el `secret_key`.
+
+> Cubre Banco Sabadell, Revolut y +2.000 bancos de la UE. Incluye un **banco de pruebas**
+> (`SANDBOXFINANCE_SFIN0000`) para probar todo el flujo sin usar tu banco real.
+
+## 2. Backend
+
+```bash
+cd gastos/backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+cp .env.example .env          # y rellena GOCARDLESS_SECRET_ID / SECRET_KEY
+python seed_demo.py           # (opcional) datos de ejemplo para ver la app ya
+uvicorn app.main:app --reload --port 8000
+```
+
+API en <http://localhost:8000/api> · documentación automática en <http://localhost:8000/docs>.
+
+## 3. Frontend
+
+```bash
+cd gastos/frontend
+npm install
+npm start                     # ng serve con proxy a :8000
+```
+
+Abre <http://localhost:4200>.
+
+---
+
+## Cómo conectar tu banco (flujo real)
+
+1. En la app → **Conectar banco** → busca *Sabadell* o *Revolut* y pulsa.
+2. Te redirige a la web de tu banco: inicias sesión y confirmas con el **2FA** del móvil.
+3. El banco te devuelve a la app y se descargan tus cuentas y tus movimientos.
+4. **Resumen** te muestra en qué se va el dinero; **Pendientes** lo que falta por clasificar.
+
+### Dos límites de PSD2 (no son del código, son de la ley europea)
+
+- **El consentimiento caduca cada ~90 días.** Hay que repetir la autorización con 2FA. La
+  pantalla *Conectar banco* te muestra cuándo caduca cada uno.
+- **No es en tiempo real.** Los bancos no mandan un aviso al instante del pago. La app
+  **sincroniza** (botón *Sincronizar* o un cron). Recomendado: un cron cada pocas horas:
+
+  ```bash
+  # crontab -e  → cada 3 horas
+  0 */3 * * * curl -s -X POST http://localhost:8000/api/banks/sync
+  ```
+
+---
+
+## Producción con Supabase
+
+1. Crea un proyecto en <https://supabase.com>.
+2. **Project Settings → Database → Connection string (URI)**. En el `.env` del backend:
+   ```
+   DATABASE_URL=postgresql+psycopg://postgres:TU_PASSWORD@db.xxxx.supabase.co:5432/postgres
+   ```
+3. Las tablas se crean solas al arrancar el backend (`SQLAlchemy create_all`).
+
+> ⚠️ Son datos bancarios: no publiques el `.env`, usa HTTPS y, si lo despliegas, protégelo
+> con autenticación (p. ej. Supabase Auth) antes de exponerlo a internet.
+
+## Estructura
+
+```
+gastos/
+├── backend/
+│   ├── app/
+│   │   ├── main.py            # FastAPI + arranque
+│   │   ├── config.py          # variables de entorno
+│   │   ├── database.py        # modelos SQLAlchemy
+│   │   ├── gocardless.py      # cliente PSD2 + sincronización
+│   │   ├── categorization.py  # motor de reglas + aprendizaje
+│   │   ├── schemas.py         # DTOs (pydantic)
+│   │   └── routers/           # /banks /transactions /categories /dashboard
+│   ├── seed_demo.py           # datos de ejemplo
+│   └── tests/                 # tests del motor de clasificación
+└── frontend/                  # Angular 20
+    └── src/app/pages/         # dashboard, pendientes, movimientos, conectar, ajustes
+```

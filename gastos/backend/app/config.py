@@ -1,0 +1,33 @@
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # GoCardless
+    gocardless_secret_id: str = ""
+    gocardless_secret_key: str = ""
+    gocardless_redirect_url: str = "http://localhost:4200/conexion/callback"
+    gocardless_base_url: str = "https://bankaccountdata.gocardless.com/api/v2"
+    default_country: str = "ES"
+
+    # DB
+    database_url: str = "sqlite:///./gastos.db"
+
+    # CORS
+    cors_origins: str = "http://localhost:4200,http://127.0.0.1:4200"
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def gocardless_configured(self) -> bool:
+        return bool(self.gocardless_secret_id and self.gocardless_secret_key)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
