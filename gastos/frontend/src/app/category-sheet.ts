@@ -12,7 +12,8 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { Category, Transaction } from './models';
+import { ApiService } from './api.service';
+import { Category, Similar, Transaction } from './models';
 import { IconComponent } from './icon';
 import { MoneyComponent } from './money';
 import { StoreService, longDate } from './store.service';
@@ -31,7 +32,7 @@ import { StoreService, longDate } from './store.service';
           <div class="grabber" aria-hidden="true"></div>
           <header class="head">
             <div class="head-top">
-              <p class="hud">{{ when(t.booking_date) }}@if (t.bank_status === 'pending') { · <b>En curso</b> }</p>
+              <p class="hud">{{ merchantMode() ? 'Mover todo el comercio a…' : when(t.booking_date) }}@if (t.bank_status === 'pending') { · <b>En curso</b> }</p>
               <button type="button" class="icon-btn" (click)="close()" aria-label="Cerrar"><app-icon name="x" [size]="20" /></button>
             </div>
             <h3 id="cs-title" class="t-title">{{ t.counterparty || t.description || 'Movimiento' }}</h3>
@@ -59,10 +60,24 @@ import { StoreService, longDate } from './store.service';
               }
             </div>
 
-            <label class="switch">
-              <span>Recordar para cargos parecidos<small class="muted">La próxima vez se clasifican solos</small></span>
-              <input type="checkbox" switch class="toggle" [checked]="learn()" (change)="learn.set($any($event.target).checked)" />
-            </label>
+            @if (merchantMode()) {
+              <p class="hud note">Lo que llegue de este comercio irá también a la categoría que elijas.</p>
+            } @else {
+            @if (similar(); as s) {
+              @if (s.otros > 0) {
+                <label class="switch">
+                  <span>Cambiar también los otros {{ s.otros }}<small class="muted">Todo lo de «{{ s.comercio }}», ya clasificado o no</small></span>
+                  <input type="checkbox" switch class="toggle" [checked]="all()" (change)="all.set($any($event.target).checked)" />
+                </label>
+              }
+            }
+            @if (!all()) {
+              <label class="switch">
+                <span>Recordar para cargos parecidos<small class="muted">{{ similar()?.bizum ? 'Los Bizum a personas se clasifican uno a uno' : 'La próxima vez se clasifican solos' }}</small></span>
+                <input type="checkbox" switch class="toggle" [checked]="learn()" [disabled]="similar()?.bizum" (change)="learn.set($any($event.target).checked)" />
+              </label>
+            }
+            }
 
             @if (allowRemove() && t.category_id) {
               <button type="button" class="btn btn-ghost btn-danger btn-block" (click)="removed.emit()">
@@ -94,23 +109,30 @@ import { StoreService, longDate } from './store.service';
     .none { grid-column:1 / -1; padding:12px 4px; font-size:14px; }
     .switch { margin-top:12px; }
     .switch small { display:block; font-size:13px; }
+    .note { margin-top:14px; }
   `],
 })
 export class CategorySheetComponent {
   txn = input<Transaction | null>(null);
   categories = input<Category[]>([]);
   allowRemove = input(false);
-  picked = output<{ id: number; learn: boolean }>();
+  /** Mover un comercio entero (detalle de categoría): sin interruptores de «recordar». */
+  merchantMode = input(false);
+  /** `all`: mover todo el comercio (`clave`) a esa categoría, no solo este movimiento. */
+  picked = output<{ id: number; learn: boolean; all: boolean; clave: string }>();
   removed = output<void>();
   closed = output<void>();
 
   private store = inject(StoreService);
+  private api = inject(ApiService);
   private destroyRef = inject(DestroyRef);
   private dlg = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
   private scroller = viewChild<ElementRef<HTMLElement>>('scroller');
   /** Lo que se pinta: se mantiene mientras la hoja sale, para que no se vacíe al cerrarse. */
   shown = signal<Transaction | null>(null);
   learn = signal(true);
+  all = signal(false);
+  similar = signal<Similar | null>(null);
   query = signal('');
 
   /** Primero las del tipo adecuado (gasto/ingreso) y, dentro, las que más usas. */
@@ -137,6 +159,12 @@ export class CategorySheetComponent {
         if (t) {
           this.shown.set(t);
           this.query.set('');
+          this.all.set(false);
+          this.similar.set(null);
+          if (!this.merchantMode()) this.api.similar(t.id).subscribe({
+            next: (s) => { if (this.shown()?.id === t.id) this.similar.set(s); },
+            error: () => {},
+          });
           dlg.style.transform = '';
           if (!dlg.open) dlg.showModal();
           this.scroller()?.nativeElement.scrollTo(0, 0);
@@ -152,7 +180,9 @@ export class CategorySheetComponent {
 
   pick(id: number) {
     this.store.haptic();
-    this.picked.emit({ id, learn: this.learn() });
+    const s = this.similar();
+    const all = this.all() && !!s?.clave;
+    this.picked.emit({ id, learn: all || this.learn(), all, clave: all ? s!.clave : '' });
   }
 
   close() {

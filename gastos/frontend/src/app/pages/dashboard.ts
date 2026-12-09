@@ -1,19 +1,19 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../api.service';
-import { Consent, Dashboard, MonthTotal, Transaction } from '../models';
-import { EurPipe } from '../eur.pipe';
+import { Budgets, Consent, Dashboard, DashboardCategory, MonthTotal, Transaction } from '../models';
+import { BudgetMeterComponent } from '../budget-meter';
+import { EurPipe, eur } from '../eur.pipe';
 import { IconComponent } from '../icon';
 import { MoneyComponent } from '../money';
 import { MonthChartComponent } from '../month-chart';
-import { StoreService, dayLabel, isoDate, longDate, monogram, monthName } from '../store.service';
-
-type Period = 'mes' | 'anterior' | '3m' | 'año' | 'todo' | 'sel';
+import { PERIODS, Period, periodLabel, periodRange, prevLabel } from '../period';
+import { StoreService, dayLabel, isoDate, longDate, monogram } from '../store.service';
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [RouterLink, EurPipe, IconComponent, MoneyComponent, MonthChartComponent],
+  imports: [RouterLink, EurPipe, BudgetMeterComponent, IconComponent, MoneyComponent, MonthChartComponent],
   template: `
     <div class="page">
       <header class="page-head">
@@ -77,6 +77,33 @@ type Period = 'mes' | 'anterior' | '3m' | 'año' | 'todo' | 'sel';
                 <app-icon name="chevron" [size]="20" />
               </a>
             }
+
+            <!-- Límites del mes: medidores con la marca de lo que tocaría llevar hoy -->
+            @if (period() === 'mes' && budgets(); as b) {
+              <section>
+                <h2>Límites del mes</h2>
+                @if (limited().length) {
+                  <div class="list">
+                    @for (i of limited(); track i.category_id) {
+                      <a class="item lim" [routerLink]="['/categoria', i.category_id]">
+                        <span class="avatar" [style.--c]="i.color">{{ i.emoji }}</span>
+                        <div class="item-main">
+                          <div class="item-title">{{ i.name }}</div>
+                          <app-budget-meter [item]="i" [dia]="b.dia" [dias]="b.dias" />
+                        </div>
+                      </a>
+                    }
+                  </div>
+                  <p class="hud">La marca es lo que tocaría llevar a día {{ pad(b.dia) }} · <a class="link" routerLink="/presupuestos">Editar límites</a></p>
+                } @else {
+                  <a class="alert" routerLink="/presupuestos">
+                    <app-icon name="target" [size]="20" />
+                    <span class="grow"><b>Ponte límites al mes.</b> En euros o en % de tus ingresos; te aviso al llegar al 80 % y al pasarte.</span>
+                    <app-icon name="chevron" [size]="20" />
+                  </a>
+                }
+              </section>
+            }
           } @else {
             <div class="skeleton" style="height:268px"></div>
           }
@@ -106,6 +133,11 @@ type Period = 'mes' | 'anterior' | '3m' | 'año' | 'todo' | 'sel';
           } @placeholder {
             <div class="skeleton" style="height:236px"></div>
           }
+          <a class="alert" routerLink="/evolucion">
+            <app-icon name="calendar" [size]="20" />
+            <span class="grow"><b>Mes a mes.</b> Lo que entra y sale de cada categoría cada mes, en gráfico y en cifras.</span>
+            <app-icon name="chevron" [size]="20" />
+          </a>
 
           @if (recent().length) {
             <section>
@@ -141,13 +173,47 @@ type Period = 'mes' | 'anterior' | '3m' | 'año' | 'todo' | 'sel';
           } @else {
             <div class="list">
               @for (c of data()!.por_categoria; track c.category_name) {
-                <a class="item cat" [routerLink]="c.category_id ? '/movimientos' : '/pendientes'"
-                   [queryParams]="c.category_id ? { cat: c.category_id } : {}">
+                <a class="item cat" [routerLink]="c.category_id ? ['/categoria', c.category_id] : '/pendientes'"
+                   [queryParams]="c.category_id ? catParams() : {}">
                   <span class="avatar" [style.--c]="c.color">{{ c.emoji }}</span>
                   <div class="item-main">
                     <div class="line"><span class="item-title">{{ c.category_name }}</span><span class="amount">{{ c.total | eur }}</span></div>
                     <div class="bar"><span [style.--v]="c.total / maxTotal()" [style.--c]="c.color"></span></div>
-                    <div class="item-sub hud">{{ c.count }} mov · {{ share(c.total) }} %</div>
+                    <div class="item-sub hud">{{ c.count }} mov · {{ share(c.total) }} %{{ detail(c, false) }}</div>
+                  </div>
+                </a>
+              }
+            </div>
+          }
+
+          @if (data()?.comercios?.length) {
+            <h2>Dónde más</h2>
+            <div class="list">
+              @for (m of data()!.comercios; track m.clave) {
+                <a class="item cat" [routerLink]="m.category_id ? ['/categoria', m.category_id] : '/pendientes'"
+                   [queryParams]="m.category_id ? catParams() : {}">
+                  <span class="avatar" [style.--c]="m.color">{{ m.emoji }}</span>
+                  <div class="item-main">
+                    <div class="line"><span class="item-title">{{ m.nombre }}</span><span class="amount">{{ m.total | eur }}</span></div>
+                    <div class="bar"><span [style.--v]="m.total / maxMerchant()"></span></div>
+                    <div class="item-sub hud">{{ m.count }} mov · {{ m.category_name }}</div>
+                  </div>
+                </a>
+              }
+            </div>
+          }
+
+          @if (data()?.por_categoria_ingresos?.length) {
+            <h2>De dónde entra</h2>
+            <div class="list">
+              @for (c of data()!.por_categoria_ingresos; track c.category_name) {
+                <a class="item cat" [routerLink]="c.category_id ? ['/categoria', c.category_id] : '/pendientes'"
+                   [queryParams]="c.category_id ? catParams() : {}">
+                  <span class="avatar" [style.--c]="c.color">{{ c.emoji }}</span>
+                  <div class="item-main">
+                    <div class="line"><span class="item-title">{{ c.category_name }}</span><span class="amount pos">{{ c.total | eur:'sign' }}</span></div>
+                    <div class="bar"><span [style.--v]="c.total / maxIn()" [style.--c]="c.color"></span></div>
+                    <div class="item-sub hud">{{ c.count }} mov · {{ share(c.total, true) }} %{{ detail(c, true) }}</div>
                   </div>
                 </a>
               }
@@ -178,7 +244,7 @@ type Period = 'mes' | 'anterior' | '3m' | 'año' | 'todo' | 'sel';
     .pend-n { font-size:28px; line-height:1; color:var(--accent-text); }
     .chart-card { padding:16px 14px 12px; }
     .line { display:flex; justify-content:space-between; gap:8px; margin-bottom:7px; }
-    .cat .item-sub { margin-top:6px; font-size:10.5px; }
+    .cat .item-sub { margin-top:6px; font-size:10.5px; white-space:normal; }
     h2 { margin-top:6px; }
     section { display:flex; flex-direction:column; gap:12px; }
     @media (min-width:1100px) {
@@ -209,25 +275,17 @@ export class DashboardPage {
       .filter((c) => c.days <= 10),
   );
 
-  periods: { id: Period; label: string }[] = [
-    { id: 'mes', label: 'Este mes' },
-    { id: 'anterior', label: 'Mes pasado' },
-    { id: '3m', label: '3 meses' },
-    { id: 'año', label: 'Este año' },
-    { id: 'todo', label: 'Todo' },
-  ];
-
-  periodLabel = computed(() => {
-    const now = new Date();
-    switch (this.period()) {
-      case 'sel': return this.selectedMonth() ? monthName(this.selectedMonth()!) : '';
-      case 'mes': return monthName(isoDate(now));
-      case 'anterior': return monthName(isoDate(new Date(now.getFullYear(), now.getMonth() - 1, 1)));
-      default: return this.periods.find((p) => p.id === this.period())?.label.toLowerCase() ?? '';
-    }
-  });
+  periods = PERIODS;
+  periodLabel = computed(() => periodLabel(this.period(), this.selectedMonth()));
+  budgets = signal<Budgets | null>(this.store.cached<Budgets>('budgets') ?? null);
+  /** Los límites puestos, los más apurados primero (máx. 5; el resto en Presupuestos). */
+  limited = computed(() => (this.budgets()?.items ?? []).filter((i) => i.limite).slice(0, 5));
+  maxMerchant = computed(() => Math.max(1, ...(this.data()?.comercios?.map((m) => m.total) ?? [])));
+  /** Al entrar en una categoría se lleva el periodo que estás viendo. */
+  catParams = computed(() => ({ p: this.period(), mes: this.selectedMonth() ?? undefined }));
 
   maxTotal = computed(() => Math.max(1, ...(this.data()?.por_categoria.map((c) => c.total) ?? [])));
+  maxIn = computed(() => Math.max(1, ...(this.data()?.por_categoria_ingresos?.map((c) => c.total) ?? [])));
 
   /** Media de los meses completos (sin el actual) con algún gasto. */
   avg = computed(() => {
@@ -283,19 +341,20 @@ export class DashboardPage {
   }
 
   private range(): [string?, string?] {
-    const now = new Date();
-    const y = now.getFullYear(), m = now.getMonth();
-    switch (this.period()) {
-      case 'mes': return [isoDate(new Date(y, m, 1)), isoDate(now)];
-      case 'anterior': return [isoDate(new Date(y, m - 1, 1)), isoDate(new Date(y, m, 0))];
-      case '3m': return [isoDate(new Date(y, m - 2, 1)), isoDate(now)];
-      case 'año': return [isoDate(new Date(y, 0, 1)), isoDate(now)];
-      case 'sel': {
-        const [yy, mm] = this.selectedMonth()!.split('-').map(Number);
-        return [isoDate(new Date(yy, mm - 1, 1)), isoDate(new Date(yy, mm, 0))];
-      }
-      default: return [];
+    return periodRange(this.period(), this.selectedMonth());
+  }
+
+  /** « · Sale 3.000 € · Entra 3.500 €» si la categoría mueve dinero en los dos sentidos
+   *  (p. ej. juego), y « · +34 € frente al mes pasado» si hay con qué comparar. */
+  detail(c: DashboardCategory, ingreso: boolean): string {
+    let out = '';
+    const e = c.entradas ?? 0, o = c.salidas ?? 0;
+    if (e && o && Math.min(e, o) >= 0.1 * Math.max(e, o)) out += ` · Sale ${eur(o, 'int')} · Entra ${eur(e, 'int')}`;
+    if (!ingreso && c.anterior != null && c.category_id != null) {
+      const diff = c.total - c.anterior;
+      if (Math.abs(diff) >= 1) out += ` · ${eur(diff, 'sign-int')} vs ${prevLabel(this.period())}`;
     }
+    return out;
   }
 
   load() {
@@ -310,11 +369,13 @@ export class DashboardPage {
     });
     this.api.transactions({ limit: '5' }).subscribe((t) => this.recent.set(this.store.remember('recent', t)));
     this.api.mensual(6).subscribe((m) => this.months.set(this.store.remember('mensual', m)));
+    this.api.budgets().subscribe({ next: (b) => this.budgets.set(this.store.remember('budgets', b)), error: () => {} });
     this.api.consents().subscribe({ next: (c) => this.consents.set(this.store.remember('consents-all', c)), error: () => {} });
   }
 
-  share(total: number) {
-    const g = this.data()?.total_gastos || 0;
+  share(total: number, ingreso = false) {
+    const d = this.data();
+    const g = (ingreso ? d?.total_ingresos : d?.total_gastos) || 0;
     return g ? Math.round((total / g) * 100) : 0;
   }
   pad(n: number) { return String(n).padStart(2, '0'); }

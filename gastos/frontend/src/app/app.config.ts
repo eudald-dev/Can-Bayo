@@ -19,8 +19,8 @@ import { routes } from './app.routes';
 import { authInterceptor } from './auth.interceptor';
 
 /** Orden de las pantallas: decide si la transición avanza (→) o retrocede (←).
- *  Importar y la vuelta del banco van "dentro" de Bancos. */
-const ORDER = ['', 'pendientes', 'movimientos', 'conexion', 'importar', 'ajustes'];
+ *  El detalle de categoría va "dentro" del Resumen; importar y la vuelta del banco, de Bancos. */
+const ORDER = ['', 'categoria', 'pendientes', 'movimientos', 'evolucion', 'conexion', 'importar', 'ajustes', 'presupuestos'];
 
 function depth(snap: ActivatedRouteSnapshot): { index: number; path: string } {
   let s = snap;

@@ -1,8 +1,9 @@
 import hashlib
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
+from .. import budgets
 from .. import categorization as cat
 from .. import csv_import
 from .. import database as db
@@ -61,6 +62,7 @@ def external_ids(source: str, rows: list[csv_import.ParsedRow]) -> list[str]:
 
 @router.post("/csv")
 async def import_csv(
+    tasks: BackgroundTasks,
     source: str = Form(..., description="Nombre de la cuenta, p. ej. 'Sabadell' o 'Revolut'"),
     file: UploadFile = File(...),
     session: Session = Depends(get_db),
@@ -90,7 +92,7 @@ async def import_csv(
             duplicados += 1
             continue
         existing.add(ext_id)
-        category_id = cat.classify(session, row.description, row.counterparty)
+        category_id = cat.classify(session, row.description, row.counterparty, row.amount)
         status = "pendiente" if category_id is None else "auto"
         if category_id is None:
             pendientes += 1
@@ -105,6 +107,8 @@ async def import_csv(
         importados += 1
 
     session.commit()
+    if importados:
+        tasks.add_task(budgets.check_in_background)  # ¿te has pasado de algún límite?
     return {
         "fuente": source,
         "total_filas": result.total_lines,

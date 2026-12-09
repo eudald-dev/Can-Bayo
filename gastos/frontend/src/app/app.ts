@@ -124,15 +124,18 @@ export class App {
   private now = signal(Date.now());
   syncLabel = computed(() => (this.now(), timeAgo(this.store.lastSync())));
 
+  // Bancos se usa poco (una vez cada ~90 días): en el móvil vive en Ajustes y su pestaña
+  // es para Mes a mes, que se mira a menudo.
   tabs: NavItem[] = [
     { path: '/', label: 'Resumen', icon: 'chart', exact: true },
     { path: '/pendientes', label: 'Pendientes', icon: 'inbox', badge: true },
     { path: '/movimientos', label: 'Movimientos', icon: 'list' },
-    { path: '/conexion', label: 'Bancos', icon: 'bank' },
+    { path: '/evolucion', label: 'Mes a mes', icon: 'calendar' },
     { path: '/ajustes', label: 'Ajustes', icon: 'settings' },
   ];
   desktopNav: NavItem[] = [
-    ...this.tabs.slice(0, 3),
+    ...this.tabs.slice(0, 4),
+    { path: '/presupuestos', label: 'Presupuestos', icon: 'target' },
     { path: '/conexion', label: 'Bancos', icon: 'bank' },
     { path: '/importar', label: 'Importar CSV', icon: 'upload' },
     { path: '/ajustes', label: 'Ajustes', icon: 'settings' },

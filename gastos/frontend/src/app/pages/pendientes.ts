@@ -72,7 +72,7 @@ const PAGE = 40;
     </div>
 
     <app-category-sheet [txn]="selected()" [categories]="store.categories()"
-                        (picked)="pickFromSheet($event.id, $event.learn)" (closed)="selected.set(null)" />
+                        (picked)="pickFromSheet($event)" (closed)="selected.set(null)" />
   `,
   styles: [`
     .progress { height:3px; background:var(--line); overflow:hidden; }
@@ -133,10 +133,26 @@ export class PendientesPage {
     this.assign(t, categoryId, true);
   }
 
-  pickFromSheet(categoryId: number, learn: boolean) {
+  pickFromSheet(e: { id: number; learn: boolean; all: boolean; clave: string }) {
     const t = this.selected();
     this.selected.set(null);
-    if (t) this.assign(t, categoryId, learn);
+    if (!t) return;
+    if (e.all) this.moveAll(e.clave, e.id);
+    else this.assign(t, e.id, e.learn);
+  }
+
+  /** Todo el comercio a esa categoría: sale de la cola y se recoloca lo ya clasificado. */
+  private moveAll(clave: string, categoryId: number) {
+    this.api.moveMerchant(clave, categoryId).subscribe({
+      next: (r) => {
+        this.store.invalidate();
+        this.store.loadCategories(true);
+        this.reload(true, (extra) => this.done.update((n) => n + extra));
+        const c = this.store.category(categoryId);
+        this.store.toast(`${r.cambiados} de ${r.comercio} → ${c ? `${c.emoji} ${c.name}`.trim() : 'categoría'}`);
+      },
+      error: () => this.store.toast('No se pudo cambiar. Inténtalo de nuevo.'),
+    });
   }
 
   private assign(t: Transaction, categoryId: number, learn: boolean) {

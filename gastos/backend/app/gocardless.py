@@ -170,7 +170,7 @@ def upsert_transactions(session: Session, account: db.Account, raw_txns: list[di
         amount = float(raw.get("transactionAmount", {}).get("amount", 0))
         currency = raw.get("transactionAmount", {}).get("currency", account.currency)
 
-        category_id = cat.classify(session, description, counterparty)
+        category_id = cat.classify(session, description, counterparty, amount)
         status = "pendiente" if category_id is None else "auto"
 
         session.add(

@@ -1,13 +1,14 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import func
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from .. import budgets
 from .. import database as db
-from .. import schemas
+from .. import schemas, stats
 from ..auth import require_auth
 from ..deps import get_db
+from ..stats import split  # noqa: F401  (se usa desde los tests y otros módulos)
 
 router = APIRouter(
     prefix="/api/dashboard", tags=["dashboard"], dependencies=[Depends(require_auth)]
@@ -20,46 +21,21 @@ def dashboard(
     hasta: date | None = None,
     session: Session = Depends(get_db),
 ):
-    q = session.query(db.Transaction)
-    if desde:
-        q = q.filter(db.Transaction.booking_date >= desde)
-    if hasta:
-        q = q.filter(db.Transaction.booking_date <= hasta)
-    txns = q.all()
-
-    total_gastos = sum(-t.amount for t in txns if t.amount < 0)
-    total_ingresos = sum(t.amount for t in txns if t.amount > 0)
+    txns = stats.transactions(session, desde, hasta)
+    gastos, ingresos = stats.split(txns)
+    total_gastos = sum(b["total"] for b in gastos)
+    total_ingresos = sum(b["total"] for b in ingresos)
     pendientes = sum(1 for t in txns if t.status == "pendiente")
 
-    # Agregado por categoría (solo gastos).
-    buckets: dict[int | None, dict] = {}
-    for t in txns:
-        if t.amount >= 0:
-            continue
-        key = t.category_id
-        if key not in buckets:
-            if t.category:
-                buckets[key] = {
-                    "category_id": key,
-                    "category_name": t.category.name,
-                    "emoji": t.category.emoji,
-                    "color": t.category.color,
-                    "total": 0.0,
-                    "count": 0,
-                }
-            else:
-                buckets[key] = {
-                    "category_id": None,
-                    "category_name": "Pendiente",
-                    "emoji": "⏳",
-                    "color": "#CFD8DC",
-                    "total": 0.0,
-                    "count": 0,
-                }
-        buckets[key]["total"] += -t.amount
-        buckets[key]["count"] += 1
-
-    por_categoria = sorted(buckets.values(), key=lambda b: b["total"], reverse=True)
+    # Comparación con el periodo anterior equivalente (p. ej. el mes pasado hasta el mismo día).
+    total_prev = None
+    prev = stats.previous_window(desde, hasta or date.today()) if desde else None
+    if prev:
+        prev_gastos, _ = stats.split(stats.transactions(session, *prev))
+        by_cat = {b["category_id"]: b["total"] for b in prev_gastos}
+        for b in gastos:
+            b["anterior"] = by_cat.get(b["category_id"], 0.0)
+        total_prev = round(sum(b["total"] for b in prev_gastos), 2)
 
     return {
         "desde": desde,
@@ -68,36 +44,94 @@ def dashboard(
         "total_ingresos": round(total_ingresos, 2),
         "balance": round(total_ingresos - total_gastos, 2),
         "pendientes": pendientes,
-        "por_categoria": [schemas.DashboardCategory(**b) for b in por_categoria],
+        "por_categoria": gastos,
+        "por_categoria_ingresos": ingresos,
+        "total_gastos_anterior": total_prev,
+        "comercios": stats.top_merchants(txns, limit=6),
     }
 
 
 @router.get("/mensual", response_model=list[schemas.MonthTotal])
 def mensual(meses: int = 6, session: Session = Depends(get_db)):
-    """Gastos e ingresos de los últimos `meses` meses (incluido el actual), sin huecos."""
-    meses = max(1, min(meses, 24))
-    today = date.today()
-    keys = []
-    y, m = today.year, today.month
-    for _ in range(meses):
-        keys.append(f"{y:04d}-{m:02d}")
-        y, m = (y, m - 1) if m > 1 else (y - 1, 12)
-    keys.reverse()
-    first = date(int(keys[0][:4]), int(keys[0][5:]), 1)
+    """Gastos e ingresos de los últimos `meses` meses (incluido el actual), sin huecos.
 
-    totals = {k: {"gastos": 0.0, "ingresos": 0.0} for k in keys}
-    q = session.query(db.Transaction.booking_date, db.Transaction.amount).filter(
-        db.Transaction.booking_date >= first
-    )
-    for booking_date, amount in q:
-        k = booking_date.strftime("%Y-%m")
-        if k not in totals:
-            continue
-        if amount < 0:
-            totals[k]["gastos"] += -amount
-        else:
-            totals[k]["ingresos"] += amount
-    return [
-        {"mes": k, "gastos": round(v["gastos"], 2), "ingresos": round(v["ingresos"], 2)}
-        for k, v in totals.items()
-    ]
+    Se cuentan igual que en el Resumen (`stats.split`): sin traspasos y con las
+    devoluciones compensadas dentro de su categoría.
+    """
+    meses = max(1, min(meses, 24))
+    keys = stats.last_months(meses)
+    by_month: dict[str, list] = {k: [] for k in keys}
+    for t in stats.transactions(session, stats.month_bounds(keys[0])[0]):
+        k = stats.month_key(t.booking_date)
+        if k in by_month:
+            by_month[k].append(t)
+    out = []
+    for k, txns in by_month.items():
+        gastos, ingresos = stats.split(txns)
+        out.append({
+            "mes": k,
+            "gastos": round(sum(b["total"] for b in gastos), 2),
+            "ingresos": round(sum(b["total"] for b in ingresos), 2),
+        })
+    return out
+
+
+@router.get("/matriz", response_model=schemas.MatrixOut)
+def matriz(meses: int = 6, session: Session = Depends(get_db)):
+    """Mes a mes: lo que entra y sale de cada categoría cada mes (sin traspasos)."""
+    return stats.matrix(session, max(1, min(meses, 24)))
+
+
+@router.get("/categoria/{category_id}", response_model=schemas.CategoryDetail)
+def categoria(
+    category_id: int,
+    desde: date | None = None,
+    hasta: date | None = None,
+    session: Session = Depends(get_db),
+):
+    """Todo de una categoría: cuánto, en qué comercios, cómo va mes a mes y su límite."""
+    c = session.get(db.Category, category_id)
+    if c is None:
+        raise HTTPException(status_code=404, detail="Categoría no encontrada")
+    sign = 1 if c.kind == "ingreso" else -1  # gasto (y traspaso) se miden en positivo
+
+    txns = stats.transactions(session, desde, hasta, category_id)
+    entradas = round(sum(t.amount for t in txns if t.amount > 0), 2)
+    salidas = round(-sum(t.amount for t in txns if t.amount < 0), 2)
+    neto = round(entradas - salidas, 2)
+    # Ticket medio y el mayor, del lado que define la categoría (gastos, o ingresos).
+    side = [abs(t.amount) for t in txns if (t.amount > 0) == (sign > 0) and t.amount != 0]
+
+    anterior = None
+    prev = stats.previous_window(desde, hasta or date.today()) if desde else None
+    if prev:
+        anterior = round(sum(sign * t.amount for t in stats.transactions(session, *prev, category_id)), 2)
+
+    keys = stats.last_months(12)
+    flows = stats.month_flows(stats.transactions(session, stats.month_bounds(keys[0])[0], None, category_id), keys)
+    meses = []
+    for k in keys:
+        e, s_, n = flows.get((c.id, k), (0.0, 0.0, 0))
+        meses.append({"mes": k, "entradas": round(e, 2), "salidas": round(s_, 2), "neto": round(e - s_, 2), "count": n})
+
+    presupuesto = None
+    if c.kind == "gasto" and c.budget_mode:
+        st = budgets.status(session)
+        presupuesto = next((i for i in st["items"] if i["category_id"] == c.id and i["limite"]), None)
+
+    uso = session.query(db.Transaction).filter_by(category_id=c.id).count()
+    return {
+        "category": schemas.CategoryOut(id=c.id, name=c.name, emoji=c.emoji, color=c.color, kind=c.kind,
+                                        uso=uso, is_system=bool(c.is_system)),
+        "total": round(sign * neto, 2),
+        "neto": neto,
+        "entradas": entradas,
+        "salidas": salidas,
+        "count": len(txns),
+        "ticket_medio": round(sum(side) / len(side), 2) if side else 0.0,
+        "maximo": round(max(side), 2) if side else 0.0,
+        "anterior": anterior,
+        "comercios": stats.top_merchants(txns, limit=12, sign=sign),
+        "meses": meses,
+        "presupuesto": presupuesto,
+    }

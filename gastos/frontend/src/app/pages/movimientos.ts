@@ -89,7 +89,7 @@ const PAGE = 60;
     </div>
 
     <app-category-sheet [txn]="selected()" [categories]="store.categories()" [allowRemove]="true"
-                        (picked)="assign($event.id, $event.learn)" (removed)="unassign()" (closed)="selected.set(null)" />
+                        (picked)="$event.all ? moveAll($event.clave, $event.id) : assign($event.id, $event.learn)" (removed)="unassign()" (closed)="selected.set(null)" />
   `,
   styles: [`
     .group-head { font-size:10.5px; }
@@ -214,6 +214,19 @@ export class MovimientosPage {
         this.afterChange();
       },
       error: () => { this.patch(t.id, prev); this.store.toast('No se pudo cambiar. Inténtalo de nuevo.'); },
+    });
+  }
+
+  /** Todo lo de un comercio a una categoría (p. ej. todo «Catering Sol» a «Comida»). */
+  moveAll(clave: string, categoryId: number) {
+    this.selected.set(null);
+    const c = this.store.category(categoryId);
+    this.api.moveMerchant(clave, categoryId).subscribe({
+      next: (r) => {
+        this.store.toast(`${r.cambiados} de ${r.comercio} → ${c ? `${c.emoji} ${c.name}`.trim() : 'categoría'}`);
+        this.afterChange();
+      },
+      error: () => this.store.toast('No se pudo cambiar. Inténtalo de nuevo.'),
     });
   }
 

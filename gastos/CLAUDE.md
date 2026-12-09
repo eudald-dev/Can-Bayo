@@ -57,7 +57,7 @@ uvicorn app.main:app --reload --port 8000   # API en /api, docs en /docs
 npm install
 npm start        # ng serve con proxy /api -> localhost:8000, en localhost:4200
 ```
-**Tests** (backend): `cd gastos/backend && pytest -q` — deben pasar todos (29+). `tests/conftest.py`
+**Tests** (backend): `cd gastos/backend && pytest -q` — deben pasar todos (56+). `tests/conftest.py`
 los aísla en una base de datos temporal: **ningún test debe usar `gastos.db`**.
 Tras cambios en el frontend, **compila**: `cd gastos/frontend && npm run build`.
 
@@ -86,8 +86,43 @@ Tras cambios en el frontend, **compila**: `cd gastos/frontend && npm run build`.
   separador, formato de número y columnas (Sabadell con `;` y decimales europeos; Revolut
   con `,` e inglés; en Revolut suma la comisión e ignora revertidos). Deduplica por hash; dos
   filas idénticas en un mismo extracto son movimientos distintos (`external_ids` numera la 2.ª).
-- **Clasificación:** reglas aprendidas (prioridad 100) ganan a las por defecto (500).
-  Al asignar un pendiente se crea una regla (`learn_rule`).
+- **Clasificación:** reglas aprendidas (prioridad 100) > comercios conocidos de Eu (200, solo
+  en su base de datos, **nunca en el repo**: son datos personales) > por defecto (500).
+  Las por defecto son `match_type="word"` (palabra entera: `normalize()` quita el espacio final,
+  así que "bar " como `contains` casaba con "Barcelona"); `_upgrade_default_rules` migra
+  bases antiguas al arrancar. Al asignar un pendiente se aprende el **comercio**
+  (`merchant_key`: quita "COMPRA TARJ. 1234XXXX…", fechas, ids y la "-CIUDAD" de Sabadell),
+  nunca la primera palabra (era "COMPRA"/"PAGO" y lo clasificaba todo igual).
+- **Bizum a personas** (`is_personal_bizum`: «PAGO BIZUM X», «Bizum payment to: X», importe
+  negativo): **nunca** se clasifican solos ni enseñan reglas; los asigna Eu. Los Bizum a
+  comercios («Bizum purchase at: X») sí se clasifican por el comercio. Lo pidió Eu.
+- **Tipos de categoría:** `gasto`, `ingreso` y `traspaso` (dinero entre sus cuentas, p. ej.
+  recargas Sabadell→Revolut: no cuenta ni como gasto ni como ingreso). En el Resumen
+  (`stats.split`) cada categoría cuenta su **neto** (las devoluciones restan del gasto de
+  su categoría); el neto va a gastos o a ingresos según su signo; lo pendiente, por signo.
+  Cada fila lleva además `entradas`/`salidas`: Eu quiere ver p. ej. juego «Sale 3.000 · Entra
+  3.500 → +500».
+- **`app/stats.py`** = cuentas compartidas (Resumen, detalle, Mes a mes, presupuestos): `split`,
+  `month_flows`/`matrix` (categoría × mes), `top_merchants` (agrupa por `merchant_key`; los Bizum
+  a personas como «Bizum · Nombre»), `previous_window` («este mes» vs el mes pasado hasta el
+  mismo día). Endpoints: `/api/dashboard` (+`anterior`, `comercios`), `/dashboard/matriz`,
+  `/dashboard/categoria/{id}`.
+- **Mover un comercio entero** (`categorization.move_merchant`, `POST /api/transactions/mover-comercio`,
+  `GET /{id}/similares`): todo lo que contiene la clave pasa a la categoría (status `manual`) y se
+  aprende la regla. Nunca toca Bizum a personas. En la hoja de categorías: «Cambiar también los
+  otros N»; en el detalle de categoría: botón «Mover» por comercio.
+- **Presupuestos** (`app/budgets.py`, `/api/budgets`): límite por categoría de gasto en `eur` o
+  `pct` (% de los ingresos: base fija en `settings.presupuesto_base` o, si 0, media de los 3
+  meses completos anteriores de categorías `ingreso`). Avisa al cruzar 80 % y 100 % una vez por
+  categoría y mes (`budget_alerts`); si cruza los dos de golpe, un solo aviso. Al cambiar un
+  límite, lo ya superado se marca como avisado sin enviar (`acknowledge`). Se revisa tras
+  asignar, importar CSV y sincronizar (BackgroundTasks / `sync_all`).
+- **Avisos Web Push** (`app/push.py`): implementación propia (RFC 8291 aes128gcm + VAPID ES256)
+  con cryptography + PyJWT + httpx. **No usar pywebpush**: arrastra aiohttp/requests y sube
+  `cryptography` (fijada a 44). La clave `vapid_private.pem` se crea sola (ignorada por git). El
+  mensaje va cifrado para el navegador: el servicio de push no ve las cifras (privacidad de Eu).
+  Solo funciona en la **app compilada** (ngsw) y en contexto seguro: `localhost` o HTTPS. En el
+  móvil por IP de la red local (http) no hay service worker → hace falta HTTPS (Tailscale).
 
 ## Diseño (mobile-first) · marca de Eu «Precisión cinemática»
 - **Marca:** la de Eu para apps (skill `marca-eu`), en versión de app diaria: grafito (oscuro)
@@ -135,6 +170,16 @@ Tras cambios en el frontend, **compila**: `cd gastos/frontend && npm run build`.
   una barra filtra el Resumen por ese mes. El Resumen muestra el **ritmo del mes** (previsión a
   fin de mes y comparación con lo que sueles llevar gastado a ese día).
 - Importes con `eur` (signo menos tipográfico «−»; `'sign'` añade «+», `'int'` sin céntimos).
+- **Gráficos** (skill `dataviz`): nada de donuts; barras ordenadas para «en qué se va».
+  `flow-chart.ts` = entradas suben / salidas cuelgan de una línea cero (un solo eje) con raya de
+  neto en meses mixtos; `mini` para filas. `budget-meter.ts` = medidor de límite: relleno gastado,
+  marca = lo que tocaría llevar hoy, exceso aparte en `--danger`; estado siempre con icono +
+  texto. Periodos compartidos en `period.ts`.
+- **Pantallas:** Resumen (límites del mes, en qué se va con comparación, dónde más, de dónde
+  entra), `categoria/:id` (detalle: entra/sale/neto, 12 meses, comercios, límite), `evolucion`
+  («Mes a mes»: gráfico por categoría o tabla de cifras con totales), `presupuestos` (límites,
+  base de %, avisos). En la barra inferior del móvil **Mes a mes sustituye a Bancos** (que sigue
+  en Ajustes y en la barra lateral).
 
 ## Enable Banking (verificado contra el ejemplo oficial)
 Coincide con `enablebanking-api-samples/python_example/account_information.py`: JWT RS256
@@ -156,5 +201,6 @@ La lista completa para ponerla en marcha está en **`PUESTA_EN_MARCHA.md`** (lo 
 
 1. **Probar el flujo en vivo de Enable Banking** (Sandbox → "Todos los países" → Mock ASPSP)
    y después crear la aplicación de **Production** para los bancos reales (Sabadell, Revolut).
-2. **Presupuestos por categoría** con aviso al pasarse (la evolución mensual ya está hecha).
-3. Más adelante: despliegue con HTTPS (p. ej. Tailscale) o Supabase + hosting.
+2. **HTTPS para el móvil** (p. ej. `tailscale serve`): sin él no hay service worker en el
+   teléfono y los avisos de presupuesto solo llegan al ordenador (localhost).
+3. Más adelante: Supabase + hosting.

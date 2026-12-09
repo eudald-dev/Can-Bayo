@@ -85,8 +85,45 @@ class Category(Base):
     name: Mapped[str] = mapped_column(String, unique=True)
     emoji: Mapped[str] = mapped_column(String, default="")
     color: Mapped[str] = mapped_column(String, default="#888888")
-    kind: Mapped[str] = mapped_column(String, default="gasto")  # gasto | ingreso
+    kind: Mapped[str] = mapped_column(String, default="gasto")  # gasto | ingreso | traspaso
     is_system: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Límite mensual: "" (sin límite), "eur" (euros al mes) o "pct" (% de tus ingresos del mes)
+    budget_mode: Mapped[str] = mapped_column(String, default="")
+    budget_value: Mapped[float] = mapped_column(Float, default=0.0)
+
+
+class Setting(Base):
+    """Ajustes sueltos clave → valor (p. ej. la base de ingresos para los porcentajes)."""
+
+    __tablename__ = "settings"
+
+    key: Mapped[str] = mapped_column(String, primary_key=True)
+    value: Mapped[str] = mapped_column(Text, default="")
+
+
+class PushSubscription(Base):
+    """Un dispositivo que quiere avisos (Web Push). El mensaje viaja cifrado para él."""
+
+    __tablename__ = "push_subscriptions"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    endpoint: Mapped[str] = mapped_column(Text, unique=True)
+    p256dh: Mapped[str] = mapped_column(String)
+    auth: Mapped[str] = mapped_column(String)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class BudgetAlert(Base):
+    """Aviso ya dado (categoría, mes, nivel 80/100): cada umbral avisa una sola vez al mes."""
+
+    __tablename__ = "budget_alerts"
+    __table_args__ = (UniqueConstraint("category_id", "mes", "level", name="uq_budget_alert"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"))
+    mes: Mapped[str] = mapped_column(String)  # "YYYY-MM"
+    level: Mapped[int] = mapped_column()  # 80 | 100
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
 class Rule(Base):

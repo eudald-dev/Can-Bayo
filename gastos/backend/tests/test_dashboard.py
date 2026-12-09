@@ -42,3 +42,27 @@ def test_mensual_y_uso_de_categorias(monkeypatch):
         assert meses[-2]["gastos"] >= 25.5  # mes anterior
         uso = {x["id"]: x["uso"] for x in c.get("/api/categories").json()}
         assert uso[sup_id] >= 2
+
+
+def test_split_sin_traspasos_y_con_devoluciones_compensadas():
+    from types import SimpleNamespace as NS
+
+    from app.routers.dashboard import split
+
+    sup = NS(id=1, name="Supermercado", emoji="🛒", color="#0f0", kind="gasto")
+    juego = NS(id=2, name="Apuestas", emoji="🎰", color="#f00", kind="gasto")
+    nomina = NS(id=3, name="Nómina", emoji="💰", color="#0f0", kind="ingreso")
+    trasp = NS(id=4, name="Traspasos", emoji="🔄", color="#999", kind="traspaso")
+    txns = [
+        NS(amount=-50.0, category=sup), NS(amount=10.0, category=sup),      # devolución
+        NS(amount=-100.0, category=juego), NS(amount=30.0, category=juego),  # premio
+        NS(amount=2000.0, category=nomina),
+        NS(amount=-300.0, category=trasp), NS(amount=300.0, category=trasp),
+        NS(amount=-7.0, category=None), NS(amount=5.0, category=None),
+    ]
+    gastos, ingresos = split(txns)
+    g = {b["category_name"]: b["total"] for b in gastos}
+    i = {b["category_name"]: b["total"] for b in ingresos}
+    assert g == {"Apuestas": 70.0, "Supermercado": 40.0, "Pendiente": 7.0}
+    assert i == {"Nómina": 2000.0, "Pendiente": 5.0}
+    assert list(g) == ["Apuestas", "Supermercado", "Pendiente"]  # de mayor a menor

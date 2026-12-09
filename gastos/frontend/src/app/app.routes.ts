@@ -15,6 +15,18 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/movimientos').then((m) => m.MovimientosPage),
   },
   {
+    path: 'evolucion', canActivate: [authGuard], data: { title: 'Mes a mes' },
+    loadComponent: () => import('./pages/evolucion').then((m) => m.EvolucionPage),
+  },
+  {
+    path: 'categoria/:id', canActivate: [authGuard], data: { title: 'Categoría' },
+    loadComponent: () => import('./pages/categoria').then((m) => m.CategoriaPage),
+  },
+  {
+    path: 'presupuestos', canActivate: [authGuard], data: { title: 'Presupuestos' },
+    loadComponent: () => import('./pages/presupuestos').then((m) => m.PresupuestosPage),
+  },
+  {
     path: 'importar', canActivate: [authGuard], data: { title: 'Importar CSV' },
     loadComponent: () => import('./pages/importar').then((m) => m.ImportarPage),
   },

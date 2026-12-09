@@ -3,10 +3,15 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   Account,
+  BudgetMode,
+  Budgets,
   Category,
+  CategoryDetail,
   Consent,
   Dashboard,
   Institution,
+  Matrix,
+  Similar,
   MonthTotal,
   Transaction,
 } from './models';
@@ -37,6 +42,47 @@ export class ApiService {
     return this.http.get<MonthTotal[]>(`${BASE}/dashboard/mensual?meses=${meses}`);
   }
 
+  /** Mes a mes: entradas, salidas y neto de cada categoría en los últimos `meses`. */
+  matrix(meses = 6): Observable<Matrix> {
+    return this.http.get<Matrix>(`${BASE}/dashboard/matriz?meses=${meses}`);
+  }
+
+  /** Todo de una categoría: total, comercios, últimos 6 meses y su límite. */
+  categoryDetail(id: number, desde?: string, hasta?: string): Observable<CategoryDetail> {
+    const q = [desde && `desde=${desde}`, hasta && `hasta=${hasta}`].filter(Boolean).join('&');
+    return this.http.get<CategoryDetail>(`${BASE}/dashboard/categoria/${id}${q ? '?' + q : ''}`);
+  }
+
+  // Presupuestos y avisos
+  budgets(mes?: string): Observable<Budgets> {
+    return this.http.get<Budgets>(`${BASE}/budgets${mes ? '?mes=' + mes : ''}`);
+  }
+
+  setBudget(categoryId: number, modo: BudgetMode, valor: number): Observable<Budgets> {
+    return this.http.put<Budgets>(`${BASE}/budgets/${categoryId}`, { modo, valor });
+  }
+
+  /** Ingresos mensuales de referencia para los límites en %. 0 = la media automática. */
+  setBudgetBase(valor: number): Observable<Budgets> {
+    return this.http.put<Budgets>(`${BASE}/budgets/base`, { valor });
+  }
+
+  pushKey() {
+    return this.http.get<{ clave: string; dispositivos: number }>(`${BASE}/push/clave`);
+  }
+
+  pushSubscribe(sub: PushSubscriptionJSON) {
+    return this.http.post<{ ok: boolean }>(`${BASE}/push/suscribir`, sub);
+  }
+
+  pushUnsubscribe(endpoint: string) {
+    return this.http.post<{ ok: boolean }>(`${BASE}/push/baja`, { endpoint });
+  }
+
+  pushTest() {
+    return this.http.post<{ enviados: number }>(`${BASE}/push/prueba`, {});
+  }
+
   // Transacciones
   transactions(filters: Record<string, string> = {}): Observable<Transaction[]> {
     const q = Object.entries(filters)
@@ -54,6 +100,18 @@ export class ApiService {
     return this.http.post<Transaction>(`${BASE}/transactions/${txnId}/assign`, {
       category_id: categoryId,
       learn,
+    });
+  }
+
+  /** Cuántos movimientos más hay de su comercio. */
+  similar(txnId: number): Observable<Similar> {
+    return this.http.get<Similar>(`${BASE}/transactions/${txnId}/similares`);
+  }
+
+  /** Todo lo de un comercio a una categoría (ya clasificado o no) y lo aprende. */
+  moveMerchant(clave: string, categoryId: number) {
+    return this.http.post<{ cambiados: number; comercio: string }>(`${BASE}/transactions/mover-comercio`, {
+      clave, category_id: categoryId,
     });
   }
 

@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
-from . import backup
+from . import backup, budgets
 from . import enablebanking as eb
 from .config import get_settings
 from .database import SessionLocal
@@ -46,6 +46,8 @@ def sync_all(session: Session, min_minutes: float = 0) -> dict:
         except eb.EnableBankingError as e:
             session.rollback()
             errors.append({"account": acc.id, "error": str(e)})
+    if total_new:
+        budgets.check_in_background()  # avisa si lo nuevo te pasa de algún límite
     return {"nuevos": total_new, "errores": errors, "omitidas": skipped}
 
 

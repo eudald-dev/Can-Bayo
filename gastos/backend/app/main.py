@@ -14,6 +14,7 @@ from .database import SessionLocal, init_db
 from .routers import (
     auth_router,
     banks,
+    budgets_router,
     categories,
     dashboard,
     enable_router,
@@ -57,6 +58,7 @@ app.include_router(banks.router)
 app.include_router(transactions.router)
 app.include_router(categories.router)
 app.include_router(dashboard.router)
+app.include_router(budgets_router.router)
 app.include_router(import_router.router)
 app.include_router(enable_router.router)
 

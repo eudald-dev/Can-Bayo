@@ -65,6 +65,7 @@ def delete_category(category_id: int, session: Session = Depends(get_db)):
         txn.category_id = None
         txn.status = "pendiente"
     session.query(db.Rule).filter_by(category_id=category_id).delete()
+    session.query(db.BudgetAlert).filter_by(category_id=category_id).delete()
     session.delete(cat)
     session.commit()
     return {"ok": True}

@@ -41,6 +41,11 @@ class Settings(BaseSettings):
     backup_keep: int = 30  # cuántas copias se guardan
     background_tasks: bool = True  # False para desactivar sincronización y copias automáticas
 
+    # Avisos (Web Push). La clave se crea sola la primera vez; el contacto lo ven los
+    # servicios de push (Google, Apple…) solo si hay un problema con los envíos.
+    vapid_private_key_path: str = "./vapid_private.pem"
+    push_contact: str = "mailto:avisos@example.com"
+
     # App compilada (npm run build). Si existe, el backend la sirve en "/".
     frontend_dist: str = "../frontend/dist/frontend/browser"
 

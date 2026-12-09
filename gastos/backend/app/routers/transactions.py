@@ -1,8 +1,9 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from .. import budgets
 from .. import categorization as cat
 from .. import database as db
 from .. import schemas
@@ -49,8 +50,35 @@ def pendientes(session: Session = Depends(get_db)):
     )
 
 
+@router.get("/{txn_id}/similares")
+def similares(txn_id: int, session: Session = Depends(get_db)):
+    """¿Cuántos movimientos más hay de este comercio? (para ofrecer «cambiar todos»)."""
+    txn = session.get(db.Transaction, txn_id)
+    if txn is None:
+        raise HTTPException(status_code=404, detail="Movimiento no encontrado")
+    if cat.is_personal_bizum(txn.description, txn.counterparty, txn.amount):
+        return {"clave": "", "comercio": "", "otros": 0, "bizum": True}
+    key = cat.merchant_key(txn.description, txn.counterparty)
+    otros = [t for t in cat.same_merchant(session, key) if t.id != txn.id] if key else []
+    return {"clave": key, "comercio": key.title(), "otros": len(otros), "bizum": False}
+
+
+@router.post("/mover-comercio")
+def mover_comercio(body: schemas.MoveMerchantIn, tasks: BackgroundTasks, session: Session = Depends(get_db)):
+    """Todo lo de un comercio a otra categoría (p. ej. todo «Catering Sol» a «Comida»)."""
+    if session.get(db.Category, body.category_id) is None:
+        raise HTTPException(status_code=404, detail="Categoría no encontrada")
+    if body.clave.startswith("bizum:"):
+        raise HTTPException(status_code=400, detail="Los Bizum a personas se clasifican uno a uno")
+    n = cat.move_merchant(session, cat.normalize(body.clave), body.category_id)
+    if n == 0:
+        raise HTTPException(status_code=404, detail="No hay movimientos de ese comercio")
+    tasks.add_task(budgets.check_in_background)
+    return {"cambiados": n, "comercio": body.clave.title()}
+
+
 @router.post("/{txn_id}/assign", response_model=schemas.TransactionOut)
-def assign(txn_id: int, body: schemas.AssignIn, session: Session = Depends(get_db)):
+def assign(txn_id: int, body: schemas.AssignIn, tasks: BackgroundTasks, session: Session = Depends(get_db)):
     txn = session.get(db.Transaction, txn_id)
     if txn is None:
         raise HTTPException(status_code=404, detail="Movimiento no encontrado")
@@ -63,9 +91,10 @@ def assign(txn_id: int, body: schemas.AssignIn, session: Session = Depends(get_d
     session.commit()
 
     if body.learn:
-        cat.learn_rule(session, txn.counterparty, txn.description, body.category_id)
+        cat.learn_rule(session, txn.counterparty, txn.description, body.category_id, txn.amount)
         # Lo aprendido se aplica ya a los demás pendientes parecidos.
         cat.reclassify_pending(session)
+    tasks.add_task(budgets.check_in_background)  # ¿has cruzado algún límite del mes?
     session.refresh(txn)
     return txn
 

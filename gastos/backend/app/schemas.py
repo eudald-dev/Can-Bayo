@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class CategoryOut(BaseModel):
@@ -26,7 +27,8 @@ class CategoryIn(BaseModel):
     name: str
     emoji: str = ""
     color: str = "#888888"
-    kind: str = "gasto"
+    # traspaso = dinero que se mueve entre tus cuentas: no cuenta ni como gasto ni como ingreso
+    kind: Literal["gasto", "ingreso", "traspaso"] = "gasto"
 
 
 class AccountOut(BaseModel):
@@ -53,6 +55,11 @@ class TransactionOut(BaseModel):
     status: str
     category_id: int | None
     category: CategoryOut | None = None
+
+
+class MoveMerchantIn(BaseModel):
+    clave: str = Field(min_length=4, max_length=200)
+    category_id: int
 
 
 class AssignIn(BaseModel):
@@ -83,6 +90,20 @@ class DashboardCategory(BaseModel):
     color: str
     total: float
     count: int
+    anterior: float | None = None  # lo de esta categoría en el periodo anterior (para comparar)
+    entradas: float = 0  # lo que entró en esta categoría (premios, devoluciones…)
+    salidas: float = 0  # lo que salió
+
+
+class Merchant(BaseModel):
+    clave: str = ""  # para mover todo el comercio de categoría ("bizum:…" = persona, no se mueve)
+    nombre: str
+    total: float
+    count: int
+    category_id: int | None
+    category_name: str
+    emoji: str
+    color: str
 
 
 class DashboardOut(BaseModel):
@@ -92,4 +113,107 @@ class DashboardOut(BaseModel):
     total_ingresos: float
     balance: float
     pendientes: int
-    por_categoria: list[DashboardCategory]
+    por_categoria: list[DashboardCategory]  # gastos (neto por categoría)
+    por_categoria_ingresos: list[DashboardCategory] = []
+    total_gastos_anterior: float | None = None
+    comercios: list[Merchant] = []  # dónde más se va el dinero
+
+
+class BudgetItem(BaseModel):
+    category_id: int
+    name: str
+    emoji: str
+    color: str
+    modo: str  # "" | "eur" | "pct"
+    valor: float
+    limite: float | None  # en euros, ya resuelto
+    gastado: float
+    pct: float | None  # gastado / límite (1 = 100 %)
+    prevision: float  # a fin de mes, al ritmo actual
+    nivel: str | None  # ok | aviso | pasado
+    media: float  # gasto medio de los 3 meses anteriores
+
+
+class BudgetsOut(BaseModel):
+    mes: str
+    dia: int
+    dias: int
+    base: float  # ingresos mensuales de referencia para los %
+    base_auto: float
+    base_fija: float
+    meses_base: list[str]
+    total_limite: float
+    total_gastado: float
+    items: list[BudgetItem]
+
+
+class BudgetIn(BaseModel):
+    modo: Literal["", "eur", "pct"]
+    valor: float = Field(0, ge=0, le=1_000_000)
+
+
+class BudgetBaseIn(BaseModel):
+    valor: float = Field(0, ge=0, le=10_000_000)  # 0 = automática
+
+
+class PushKeys(BaseModel):
+    p256dh: str = Field(min_length=20, max_length=200)
+    auth: str = Field(min_length=8, max_length=100)
+
+
+class PushSubIn(BaseModel):
+    endpoint: str = Field(min_length=10, max_length=2000)
+    keys: PushKeys
+
+
+class PushOffIn(BaseModel):
+    endpoint: str
+
+
+class MonthFlow(BaseModel):
+    mes: str
+    entradas: float
+    salidas: float
+    neto: float
+    count: int = 0
+
+
+class MatrixRow(BaseModel):
+    category_id: int | None
+    name: str
+    emoji: str
+    color: str
+    kind: str  # gasto | ingreso | pendiente
+    entradas: float
+    salidas: float
+    neto: float
+    media: float  # neto medio al mes
+    valores: list[MonthFlow]
+
+
+class MonthBalance(BaseModel):
+    mes: str
+    gastos: float
+    ingresos: float
+    balance: float
+
+
+class MatrixOut(BaseModel):
+    meses: list[str]
+    filas: list[MatrixRow]
+    totales: list[MonthBalance]
+
+
+class CategoryDetail(BaseModel):
+    category: CategoryOut
+    total: float  # neto en positivo según el tipo: lo gastado (gasto) o lo ingresado (ingreso)
+    neto: float  # entradas − salidas, con signo
+    entradas: float
+    salidas: float
+    count: int
+    ticket_medio: float
+    maximo: float
+    anterior: float | None
+    comercios: list[Merchant]
+    meses: list[MonthFlow]
+    presupuesto: BudgetItem | None = None

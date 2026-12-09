@@ -3,7 +3,7 @@ import { Component, input } from '@angular/core';
 export type IconName =
   | 'chart' | 'inbox' | 'list' | 'bank' | 'settings' | 'refresh' | 'upload' | 'search'
   | 'chevron' | 'check' | 'x' | 'logout' | 'plus' | 'trash' | 'alert' | 'calendar'
-  | 'wallet' | 'file' | 'tag' | 'link' | 'back';
+  | 'wallet' | 'file' | 'tag' | 'link' | 'back' | 'bell' | 'target';
 
 /** Iconos de trazo (24x24) dibujados inline, sin dependencias. */
 @Component({
@@ -34,6 +34,8 @@ export type IconName =
         @case ('wallet') { <path d="M20 12V8H6a2 2 0 0 1 0-4h12v4"/><path d="M4 6v12a2 2 0 0 0 2 2h14v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/> }
         @case ('file') { <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/> }
         @case ('tag') { <path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><path d="M7 7h.01"/> }
+        @case ('bell') { <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/> }
+        @case ('target') { <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12h.01"/> }
         @case ('link') { <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/> }
       }
     </svg>

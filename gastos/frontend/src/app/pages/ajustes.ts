@@ -17,6 +17,20 @@ import { StoreService, Theme } from '../store.service';
         <h1 class="wide">Ajustes</h1>
       </header>
 
+      <h2>Control</h2>
+      <div class="list">
+        <a class="item" routerLink="/presupuestos">
+          <span class="avatar muted"><app-icon name="target" [size]="20" [stroke]="1.8" /></span>
+          <div class="item-main"><div class="item-title">Presupuestos y avisos</div><div class="item-sub">Límites al mes por categoría · aviso al 80 % y al pasarte</div></div>
+          <app-icon name="chevron" [size]="20" />
+        </a>
+        <a class="item" routerLink="/evolucion">
+          <span class="avatar muted"><app-icon name="calendar" [size]="20" [stroke]="1.8" /></span>
+          <div class="item-main"><div class="item-title">Mes a mes</div><div class="item-sub">Lo que entra y sale de cada categoría cada mes</div></div>
+          <app-icon name="chevron" [size]="20" />
+        </a>
+      </div>
+
       <h2>Datos</h2>
       <div class="list">
         <a class="item" routerLink="/conexion">
@@ -46,7 +60,7 @@ import { StoreService, Theme } from '../store.service';
             <span class="avatar" [style.--c]="c.color">{{ c.emoji || '·' }}</span>
             <div class="item-main">
               <div class="item-title">{{ c.name }}</div>
-              <div class="item-sub">{{ c.kind === 'ingreso' ? 'Ingreso' : 'Gasto' }}@if (c.uso) { · {{ c.uso }} mov. }</div>
+              <div class="item-sub">{{ kindLabel[c.kind] }}@if (c.uso) { · {{ c.uso }} mov. }</div>
             </div>
             @if (!c.is_system) {
               <button class="icon-btn" (click)="remove(c)" [attr.aria-label]="'Eliminar ' + c.name"><app-icon name="trash" [size]="19" /></button>
@@ -65,6 +79,7 @@ import { StoreService, Theme } from '../store.service';
         <div class="segmented">
           <button [class.active]="kind() === 'gasto'" (click)="kind.set('gasto')">Gasto</button>
           <button [class.active]="kind() === 'ingreso'" (click)="kind.set('ingreso')">Ingreso</button>
+          <button [class.active]="kind() === 'traspaso'" (click)="kind.set('traspaso')">Traspaso</button>
         </div>
         <button class="btn btn-primary btn-block" (click)="add()" [disabled]="!name().trim()">
           <app-icon name="plus" [size]="20" /> {{ name().trim() ? 'Añadir «' + name().trim() + '»' : 'Añadir categoría' }}
@@ -91,7 +106,10 @@ export class AjustesPage {
   emoji = signal('');
   name = signal('');
   color = signal('#946a46');
-  kind = signal<'gasto' | 'ingreso'>('gasto');
+  kind = signal<Category['kind']>('gasto');
+  kindLabel: Record<Category['kind'], string> = {
+    gasto: 'Gasto', ingreso: 'Ingreso', traspaso: 'Traspaso entre cuentas · no cuenta',
+  };
   themes: { id: Theme; label: string }[] = [
     { id: 'auto', label: 'Automático' },
     { id: 'light', label: 'Claro' },

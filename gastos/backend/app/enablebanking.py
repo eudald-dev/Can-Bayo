@@ -257,7 +257,7 @@ def upsert_transactions(session: Session, account: db.Account, raw_txns: list[di
         seen.add(ext)
         if session.query(db.Transaction.id).filter_by(account_id=account.id, external_id=ext).first():
             continue
-        category_id = cat.classify(session, m["description"], m["counterparty"])
+        category_id = cat.classify(session, m["description"], m["counterparty"], m["amount"])
         session.add(
             db.Transaction(
                 account_id=account.id,
