@@ -4,4 +4,5 @@ __pycache__/
 *.db
 .env
 *.pem
+backups/
 *.key

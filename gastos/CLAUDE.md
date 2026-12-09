@@ -43,6 +43,10 @@ gastos/
 ```
 
 ## Cómo arrancar
+**Lo normal:** `python gastos/arrancar.py` (o `Ctrl+Shift+B` en VS Code, ver `.vscode/tasks.json`).
+Instala dependencias, crea el `.env` y arranca todo. `--movil` compila y sirve la app desde el backend.
+
+A mano:
 **Backend** (desde `gastos/backend`, con el venv activado):
 ```bash
 pip install -r requirements.txt
@@ -53,13 +57,23 @@ uvicorn app.main:app --reload --port 8000   # API en /api, docs en /docs
 npm install
 npm start        # ng serve con proxy /api -> localhost:8000, en localhost:4200
 ```
-**Tests** (backend): `cd gastos/backend && pytest -q` — deben pasar todos (20+).
+**Tests** (backend): `cd gastos/backend && pytest -q` — deben pasar todos (26+).
 Tras cambios en el frontend, **compila**: `cd gastos/frontend && npm run build`.
 
 ## Configuración (`.env` en `gastos/backend`, ver `.env.example`)
 - `ENABLE_APPLICATION_ID`, `ENABLE_PRIVATE_KEY_PATH` → Enable Banking (principal).
 - `APP_PASSWORD`, `JWT_SECRET` → si se definen, la app pide login. Vacío = abierta (local).
 - `DATABASE_URL` → `sqlite:///./gastos.db` en local; cadena de Supabase en prod.
+
+## Operación (backend)
+- `app/sync.py`: `sync_all()` (lo usa `/api/eb/sync`), `python -m app.sync`, y `background_loop()`
+  arrancado en el lifespan: sincroniza cada `AUTO_SYNC_HOURS` y hace copia diaria.
+- `app/backup.py`: copia de SQLite con la API de backup (`backups/`, rota `BACKUP_KEEP`).
+- `database._ensure_columns()`: al arrancar añade a tablas existentes las columnas nuevas del
+  modelo (migración ligera, solo añade). Para cambios más complejos haría falta Alembic.
+- `main.spa()`: si existe `frontend/dist/frontend/browser`, el backend sirve la app (SPA fallback).
+- `enablebanking._merge_previous_account()`: al reconectar, cuentas con el mismo IBAN se fusionan.
+- `config.enable_configured` exige Application ID real (no "pon-aqui…") y que el `.pem` exista.
 
 ## Decisiones y contexto importantes
 - **Enable Banking es el conector principal**: GoCardless cerró el alta a nuevos
@@ -112,11 +126,9 @@ del banco; el `state` se valida en servidor (tabla `auth_states`, un solo uso, 3
 - No crear PRs salvo que el usuario lo pida. Commit/push solo en la rama de desarrollo.
 
 ## Hoja de ruta (lo siguiente, por prioridad)
-La lista completa para ponerla en marcha está en **`PUESTA_EN_MARCHA.md`** (tareas de código marcadas con 🛠️).
+La lista completa para ponerla en marcha está en **`PUESTA_EN_MARCHA.md`** (lo de código ya está hecho; quedan pasos del usuario).
 
 1. **Probar el flujo en vivo de Enable Banking** (Sandbox → "Todos los países" → Mock ASPSP)
    y después crear la aplicación de **Production** para los bancos reales (Sabadell, Revolut).
-2. **Evolución mensual + presupuestos por categoría** (gráfico mes a mes, límite por
-   categoría con aviso).
-3. Cron/sincronización automática y aviso de caducidad del consentimiento (90 días).
-4. Más adelante: despliegue (Supabase + hosting), multi-dispositivo.
+2. **Presupuestos por categoría** con aviso al pasarse (la evolución mensual ya está hecha).
+3. Más adelante: despliegue con HTTPS (p. ej. Tailscale) o Supabase + hosting.

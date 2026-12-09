@@ -1,38 +1,28 @@
 # Puesta en marcha — lista paso a paso
 
 Ve marcando las casillas (`[x]`). Las fases están en orden: no pases a la siguiente sin
-terminar la anterior. Las tareas marcadas con 🛠️ son **código que falta por hacer**; puedes
-pedírselas a Claude Code en VS Code (está todo el contexto en `CLAUDE.md`).
+terminar la anterior. Lo que era **código pendiente ya está hecho** (marcado con ✅); lo que
+queda son pasos que solo puedes hacer tú (tu PC, tu cuenta de Enable Banking, tu banco).
 
 ---
 
-## Fase 1 — Tenerlo funcionando en tu PC
+## Fase 1 — Tenerlo funcionando en tu PC (un solo comando)
 
+- [ ] Tener instalados **Python 3.10+** (python.org, marca *Add to PATH*) y **Node.js LTS** (nodejs.org).
 - [ ] Traer lo último: `git pull` en la rama `claude/expense-tracking-app-27bjma`.
-- [ ] Comprobar que tienes **Python 3.11+** (`python --version`) y **Node 20+** (`node --version`).
-- [ ] Backend:
-  ```bash
-  cd gastos/backend
-  python -m venv .venv
-  # Windows: .venv\Scripts\Activate.ps1   ·   Mac/Linux: source .venv/bin/activate
-  pip install -r requirements.txt
-  ```
-- [ ] Crear `gastos/backend/.env` copiando `.env.example`.
-- [ ] Frontend: `cd gastos/frontend && npm install`.
-- [ ] Arrancar backend (`uvicorn app.main:app --reload --port 8000`) y frontend (`npm start`) en dos terminales.
-- [ ] Abrir <http://localhost:8000/api/health> → responde `"ok": true`.
-- [ ] Abrir <http://localhost:4200> → se ve la app.
-- [ ] Pasar los tests: `cd gastos/backend && pytest -q` → todos en verde.
+- [ ] En VS Code: **Archivo → Abrir carpeta…** → la carpeta `Can-Bayo` (la raíz del repo).
+      Acepta instalar las extensiones recomendadas (Python, Angular, Claude Code).
+- [ ] Pulsar **`Ctrl+Shift+B`** (tarea *Mis Gastos: arrancar*).
+      O en una terminal, desde la raíz: `python gastos/arrancar.py`.
+      La primera vez instala todo (≈1–2 min), crea `gastos/backend/.env` con una clave de
+      sesión segura y abre <http://localhost:4200>. `Ctrl+C` en esa terminal lo para.
+- [ ] Comprobar los tests: `Ctrl+Shift+P` → *Run Task* → **Mis Gastos: tests** → todos en verde.
 
 ## Fase 2 — Seguridad (antes de meter datos reales)
 
-- [ ] En el `.env`, poner una contraseña para entrar: `APP_PASSWORD=una-contraseña-larga`.
-- [ ] Generar una clave de sesión **fija** (si no, tendrás que volver a entrar cada vez que
-      reinicies el backend) y ponerla en `JWT_SECRET=`:
-  ```bash
-  python -c "import secrets; print(secrets.token_hex(32))"
-  ```
-- [ ] Reiniciar el backend y comprobar que la app pide la contraseña.
+- [ ] En `gastos/backend/.env`, poner una contraseña para entrar: `APP_PASSWORD=una-contraseña-larga`
+      (la clave de sesión `JWT_SECRET` ya la generó el arranque).
+- [ ] Parar (`Ctrl+C`) y volver a arrancar (`Ctrl+Shift+B`): la app pide la contraseña.
 - [ ] Comprobar que **`.env` y el `.pem` NO salen** en `git status` (están en `.gitignore`).
 - [ ] Guardar una copia del `.pem` en un sitio seguro (gestor de contraseñas, USB…):
       Enable Banking **no permite volver a descargarlo**.
@@ -46,7 +36,8 @@ pedírselas a Claude Code en VS Code (está todo el contexto en `CLAUDE.md`).
   ENABLE_PRIVATE_KEY_PATH=./enablebanking_private.pem
   ENABLE_REDIRECT_URL=http://localhost:4200/conexion/callback
   ```
-- [ ] Reiniciar el backend → <http://localhost:8000/api/health> dice `"enable_banking_configurado": true`.
+- [ ] Reiniciar (`Ctrl+C` y `Ctrl+Shift+B`) → <http://localhost:8000/api/health> dice `"enable_banking_configurado": true`.
+      (El arranque avisa si falta el Application ID o no encuentra el `.pem`.)
 - [ ] En la app: **Bancos** → "Todos los países" → **Mock ASPSP** → autorizar → vuelve con
       "¡Banco conectado!" y aparecen cuentas y movimientos de prueba.
 - [ ] Probar **Sincronizar** (deslizar hacia abajo o botón ↻) sin errores.
@@ -92,20 +83,18 @@ La conexión bancaria trae **los últimos 90 días**. Para meses anteriores:
 
 Elige **una** opción:
 
-**Opción A — En casa, con el PC encendido (sin cambios de código)**
-- [ ] Arrancar el frontend con `npm run start:movil` y averiguar la IP del PC
-      (`ipconfig` en Windows), p. ej. `192.168.1.40`.
-- [ ] Abrir en el móvil `http://192.168.1.40:4200` (misma wifi).
-- [ ] Para conectar el banco desde el móvil: registrar en Enable Banking el redirect
-      `http://192.168.1.40:4200/conexion/callback` y ponerlo en `ENABLE_REDIRECT_URL`
-      (en el móvil `localhost` no funciona).
-- [ ] Añadir la app a la pantalla de inicio (Safari → Compartir → *Añadir a pantalla de
-      inicio*; Chrome → *Instalar app*).
+**Opción A — En casa, con el PC encendido**
+- [ ] Arrancar con `Ctrl+Shift+P` → *Run Task* → **Mis Gastos: arrancar para el móvil**
+      (o `python gastos/arrancar.py --movil`). Compila la app y la sirve en un solo servidor;
+      en la terminal te dice la dirección para el móvil, p. ej. `http://192.168.1.40:8000`.
+- [ ] Abrirla en el móvil (misma wifi) y añadirla a la pantalla de inicio
+      (Safari → Compartir → *Añadir a pantalla de inicio*; Chrome → *Instalar app*).
+- [ ] Para conectar el banco desde el móvil: registrar en Enable Banking el redirect que te
+      indica el arranque (`http://TU-IP:8000/conexion/callback`) y ponerlo en `ENABLE_REDIRECT_URL`.
+- [ ] Si Windows pregunta por el **firewall** al arrancar, permitir el acceso en redes privadas.
 
 **Opción B — Desde cualquier sitio (recomendada para el día a día)**
-- [ ] 🛠️ Hacer que el backend **sirva la app compilada** (`npm run build` → FastAPI sirve
-      `frontend/dist/frontend/browser` con fallback a `index.html`). Así hay un solo servidor
-      y un solo puerto. Ahora mismo solo funciona con `ng serve`, que es para desarrollo.
+- [x] ✅ El backend ya **sirve la app compilada** (un solo servidor y puerto: lo hace `--movil`).
 - [ ] Elegir dónde corre: tu PC siempre encendido, un mini-PC/Raspberry Pi o un servidor.
 - [ ] Darle **HTTPS** y acceso desde el móvil. Lo más sencillo y privado: **Tailscale**
       (gratis, solo tus dispositivos ven la app; `tailscale serve` le pone HTTPS).
@@ -113,19 +102,18 @@ Elige **una** opción:
 - [ ] Opcional: pasar la base de datos a **Supabase** (`DATABASE_URL`, ver README) en vez del
       fichero SQLite.
 
-## Fase 8 — Que funcione solo (tareas de código pendientes)
+## Fase 8 — Que funcione solo ✅ (ya hecho en el código)
 
-- [ ] 🛠️ **Sincronización automática** cada pocas horas. Ojo: el ejemplo de cron del README
-      no sirve si tienes contraseña (la API pide login). Mejor: un script
-      `python -m app.sync` que sincronice sin pasar por HTTP (para el cron / Programador de
-      tareas de Windows) o un planificador dentro del backend.
-- [ ] 🛠️ **Copias de seguridad** de `gastos.db` (si sigues con SQLite): copiarla a diario a
-      otra carpeta/nube.
-- [ ] 🛠️ **Migraciones de base de datos** (Alembic): ahora las tablas se crean solas, pero si
-      en el futuro se añade una columna a una tabla existente **no se aplica sola** en tu
-      base de datos real.
-- [ ] 🛠️ Aviso visible cuando falten pocos días para que caduque el permiso del banco
-      (ahora solo se ve en Bancos → Permisos).
+- [x] **Sincronización automática** cada 4 horas dentro del backend, sin cron
+      (`AUTO_SYNC_HOURS` en el `.env`; funciona mientras el backend esté encendido).
+      A mano: tarea **Mis Gastos: sincronizar el banco ahora** (`python -m app.sync`).
+- [x] **Copia de seguridad diaria** de `gastos.db` en `gastos/backend/backups/` (guarda las
+      últimas 30). A mano: tarea **Mis Gastos: copia de seguridad**.
+- [x] **Migraciones**: si una versión nueva añade columnas, tu base de datos se actualiza
+      sola al arrancar, sin perder datos.
+- [x] **Aviso en el Resumen** cuando a un banco le queden 10 días o menos de permiso.
+- [x] **Reconectar un banco no duplica movimientos** (se fusiona la cuenta antigua).
+- [ ] Copiar de vez en cuando la carpeta `backups/` fuera del PC (nube, USB).
 
 ## Fase 9 — Mejoras para más adelante
 

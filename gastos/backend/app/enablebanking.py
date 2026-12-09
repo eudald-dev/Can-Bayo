@@ -326,12 +326,39 @@ def register_session_accounts(session: Session, code: str) -> list[db.Account]:
             session.add(account)
         account.requisition_id = req.id
         account.iban = (detail.get("account_id") or {}).get("iban") or account.iban or ""
+        _merge_previous_account(session, account)
         account.name = detail.get("name") or detail.get("product") or account.name or "Cuenta"
         account.currency = detail.get("currency") or account.currency or "EUR"
         account.institution_name = bank_name
         accounts.append(account)
     session.commit()
     return accounts
+
+
+def _merge_previous_account(session: Session, account: db.Account) -> None:
+    """Al reconectar un banco (el permiso caduca a los ~90 días) la cuenta puede llegar
+    con un uid nuevo. Si ya teníamos otra cuenta de Enable Banking con el mismo IBAN,
+    sus movimientos pasan a la nueva y la vieja se borra: así no se duplica nada."""
+    if not account.iban:
+        return
+    session.flush()
+    olds = (
+        session.query(db.Account)
+        .join(db.Requisition, db.Account.requisition_id == db.Requisition.id)
+        .filter(
+            db.Account.iban == account.iban,
+            db.Account.id != account.id,
+            db.Requisition.reference.like(f"{EB_REF_PREFIX}%"),
+        )
+        .all()
+    )
+    for old in olds:
+        session.query(db.Transaction).filter(db.Transaction.account_id == old.id).update(
+            {db.Transaction.account_id: account.id}, synchronize_session=False
+        )
+        account.balance = account.balance or old.balance
+        session.delete(old)
+    session.flush()
 
 
 def enable_banking_accounts(session: Session) -> list[db.Account]:

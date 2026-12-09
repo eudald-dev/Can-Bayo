@@ -9,6 +9,16 @@ categoría; lo que no se reconoce queda en **Pendientes** para que lo clasifique
 - **Frontend:** Angular 20 (standalone + signals).
 - **Datos bancarios:** GoCardless Bank Account Data (antes Nordigen), plan gratuito.
 
+## Arranque rápido
+
+```bash
+python gastos/arrancar.py           # instala lo que falte, arranca todo y abre el navegador
+python gastos/arrancar.py --movil   # compila y la sirve en tu red local para el móvil
+```
+En VS Code: abre la carpeta del repo y pulsa **`Ctrl+Shift+B`**. Hay más tareas en
+*Run Task* (tests, sincronizar, copia de seguridad). La lista completa para ponerla en
+marcha está en **[PUESTA_EN_MARCHA.md](PUESTA_EN_MARCHA.md)**.
+
 ---
 
 ## 1. Conseguir las claves de GoCardless (gratis)

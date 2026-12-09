@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -32,21 +33,40 @@ class Settings(BaseSettings):
     jwt_secret: str = ""  # vacío -> se genera uno aleatorio al arrancar
     token_days: int = 30
 
+    # Tareas automáticas dentro del backend (sin cron)
+    auto_sync_hours: float = 4  # cada cuántas horas sincroniza el banco (0 = nunca)
+    backup_dir: str = "./backups"  # copias diarias de la base de datos (solo SQLite)
+    backup_keep: int = 30  # cuántas copias se guardan
+    background_tasks: bool = True  # False para desactivar sincronización y copias automáticas
+
+    # App compilada (npm run build). Si existe, el backend la sirve en "/".
+    frontend_dist: str = "../frontend/dist/frontend/browser"
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
     @property
     def gocardless_configured(self) -> bool:
-        return bool(self.gocardless_secret_id and self.gocardless_secret_key)
+        return _real(self.gocardless_secret_id) and _real(self.gocardless_secret_key)
 
     @property
     def enable_configured(self) -> bool:
-        return bool(self.enable_application_id and self.enable_private_key_path)
+        # Hace falta un Application ID de verdad y que el .pem exista.
+        return (
+            _real(self.enable_application_id)
+            and bool(self.enable_private_key_path)
+            and Path(self.enable_private_key_path).is_file()
+        )
 
     @property
     def auth_required(self) -> bool:
         return bool(self.app_password)
+
+
+def _real(value: str) -> bool:
+    """Un valor de ejemplo del .env ("pon-aqui-...") no cuenta como configurado."""
+    return bool(value) and not value.startswith("pon-aqui")
 
 
 @lru_cache

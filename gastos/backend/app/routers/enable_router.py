@@ -95,12 +95,6 @@ def callback(body: CallbackIn, session: Session = Depends(get_db)):
 
 @router.post("/sync")
 def sync_all(session: Session = Depends(get_db)):
-    total_new = 0
-    errors = []
-    # Solo las cuentas que vienen de Enable Banking (no CSV, demo ni GoCardless).
-    for acc in eb.enable_banking_accounts(session):
-        try:
-            total_new += eb.sync_account(session, acc)
-        except eb.EnableBankingError as e:
-            errors.append({"account": acc.id, "error": str(e)})
-    return {"nuevos": total_new, "errores": errors}
+    from ..sync import sync_all as do_sync
+
+    return do_sync(session)

@@ -12,6 +12,8 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     create_engine,
+    inspect,
+    text,
 )
 from sqlalchemy.orm import (
     DeclarativeBase,
@@ -140,5 +142,37 @@ class AuthState(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+def _ensure_columns() -> list[str]:
+    """Migración ligera: añade a las tablas existentes las columnas nuevas del modelo.
+
+    create_all() crea las tablas que faltan, pero no toca las que ya existen. Así, si
+    una versión nueva añade una columna, tu base de datos real se actualiza sola al
+    arrancar (sin perder datos). Solo añade columnas; nunca borra ni cambia nada.
+    """
+    insp = inspect(engine)
+    dialect = engine.dialect.name
+    added: list[str] = []
+    with engine.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            if not insp.has_table(table.name):
+                continue
+            existing = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name in existing or col.primary_key:
+                    continue
+                ddl = f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {col.type.compile(dialect=engine.dialect)}'
+                default = getattr(col.default, "arg", None) if col.default is not None else None
+                if isinstance(default, bool):
+                    ddl += " DEFAULT " + (("1" if default else "0") if dialect == "sqlite" else ("TRUE" if default else "FALSE"))
+                elif isinstance(default, (int, float)):
+                    ddl += f" DEFAULT {default}"
+                elif isinstance(default, str):
+                    ddl += " DEFAULT '" + default.replace("'", "''") + "'"
+                conn.execute(text(ddl))
+                added.append(f"{table.name}.{col.name}")
+    return added
+
+
 def init_db() -> None:
     Base.metadata.create_all(bind=engine)
+    _ensure_columns()

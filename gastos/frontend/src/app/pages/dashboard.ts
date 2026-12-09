@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../api.service';
-import { Dashboard, MonthTotal, Transaction } from '../models';
+import { Consent, Dashboard, MonthTotal, Transaction } from '../models';
 import { EurPipe } from '../eur.pipe';
 import { IconComponent } from '../icon';
 import { MonthChartComponent, monthName } from '../month-chart';
@@ -58,6 +58,18 @@ type Period = 'mes' | 'anterior' | '3m' | 'año' | 'todo' | 'sel';
             }
           } @else {
             <div class="skeleton" style="height:190px; order:1"></div>
+          }
+
+          @for (c of expiring(); track c.requisition_id) {
+            <a routerLink="/conexion" class="alert" [class.danger]="c.days <= 0" [class.warn]="c.days > 0" style="order:2">
+              <app-icon name="alert" [size]="20" />
+              <span class="grow">
+                @if (c.days > 0) { <b>El permiso de {{ c.banco }} caduca en {{ c.days }} día{{ c.days === 1 ? '' : 's' }}.</b> }
+                @else { <b>El permiso de {{ c.banco }} ha caducado.</b> }
+                Vuelve a conectarlo para seguir recibiendo movimientos.
+              </span>
+              <app-icon name="chevron" [size]="20" />
+            </a>
           }
 
           @if (months().length) {
@@ -149,6 +161,15 @@ export class DashboardPage {
   data = signal<Dashboard | null>(null);
   recent = signal<Transaction[]>(this.store.cached('recent') ?? []);
   months = signal<MonthTotal[]>(this.store.cached('mensual') ?? []);
+  consents = signal<Consent[]>(this.store.cached('consents-all') ?? []);
+
+  /** Permisos de banco (PSD2) que caducan en 10 días o menos, o ya caducados. */
+  expiring = computed(() =>
+    this.consents()
+      .filter((c) => c.caduca && c.status !== 'manual')
+      .map((c) => ({ ...c, days: Math.ceil((new Date(c.caduca!).getTime() - Date.now()) / 86400000) }))
+      .filter((c) => c.days <= 10),
+  );
   day = dayLabel;
   private shownKey = '';
 
@@ -221,6 +242,7 @@ export class DashboardPage {
     this.api.dashboard(desde, hasta).subscribe((d) => this.data.set(this.store.remember(key, d)));
     this.api.transactions({ limit: '5' }).subscribe((t) => this.recent.set(this.store.remember('recent', t)));
     this.api.mensual(6).subscribe((m) => this.months.set(this.store.remember('mensual', m)));
+    this.api.consents().subscribe({ next: (c) => this.consents.set(this.store.remember('consents-all', c)), error: () => {} });
   }
 
   pct(total: number) { return (total / this.maxTotal()) * 100; }
