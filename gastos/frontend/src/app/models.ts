@@ -4,6 +4,14 @@ export interface Category {
   emoji: string;
   color: string;
   kind: 'gasto' | 'ingreso';
+  uso?: number; // nº de movimientos con esta categoría
+  is_system?: boolean; // del sistema: no se puede borrar
+}
+
+export interface MonthTotal {
+  mes: string; // "YYYY-MM"
+  gastos: number;
+  ingresos: number;
 }
 
 export interface Account {

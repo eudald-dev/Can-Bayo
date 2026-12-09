@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../api.service';
 import { Transaction } from '../models';
@@ -8,6 +8,7 @@ import { IconComponent } from '../icon';
 import { StoreService, dayLabel } from '../store.service';
 
 type StatusFilter = '' | 'pendiente' | 'auto' | 'manual';
+interface DayGroup { day: string; label: string; out: number; items: Transaction[]; }
 
 @Component({
   selector: 'app-movimientos',
@@ -19,8 +20,8 @@ type StatusFilter = '' | 'pendiente' | 'auto' | 'manual';
 
       <div class="search">
         <app-icon name="search" [size]="18" />
-        <input class="input" type="search" placeholder="Buscar comercio o concepto"
-               [value]="query()" (input)="query.set($any($event.target).value)" />
+        <input class="input" type="search" placeholder="Buscar comercio o concepto" enterkeyhint="search"
+               aria-label="Buscar movimientos" [value]="query()" (input)="query.set($any($event.target).value)" />
       </div>
 
       <div class="chips">
@@ -32,7 +33,7 @@ type StatusFilter = '' | 'pendiente' | 'auto' | 'manual';
         }
       </div>
 
-      @if (loading()) {
+      @if (items() === null) {
         <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
       } @else if (filtered().length === 0) {
         <div class="card empty"><div class="big">🔍</div><b>Nada por aquí</b>No hay movimientos con estos filtros.</div>
@@ -42,20 +43,20 @@ type StatusFilter = '' | 'pendiente' | 'auto' | 'manual';
           <span class="num">Gastos {{ totalOut() | eur }}</span>
         </div>
         @for (g of groups(); track g.day) {
-          <div class="group-head">{{ g.label }}</div>
-          <div class="list">
-            @for (t of g.items; track t.id) {
-              <button class="item" (click)="selected.set(t)">
-                <span class="avatar" [class.muted]="!t.category" [style.--c]="t.category?.color">{{ t.category?.emoji || '⏳' }}</span>
-                <div class="item-main">
-                  <div class="item-title">{{ t.counterparty || t.description || 'Movimiento' }}</div>
-                  <div class="item-sub">
-                    {{ t.category?.name || 'Pendiente' }}@if (t.status === 'auto') { · auto }
+          <div class="lazy-block">
+            <div class="group-head"><span>{{ g.label }}</span>@if (g.out) { <span class="num">−{{ g.out | eur }}</span> }</div>
+            <div class="list">
+              @for (t of g.items; track t.id) {
+                <button class="item" (click)="selected.set(t)">
+                  <span class="avatar" [class.muted]="!t.category" [style.--c]="t.category?.color">{{ t.category?.emoji || '⏳' }}</span>
+                  <div class="item-main">
+                    <div class="item-title">{{ t.counterparty || t.description || 'Movimiento' }}</div>
+                    <div class="item-sub">{{ t.category?.name || 'Pendiente' }}@if (t.status === 'auto') { · auto }</div>
                   </div>
-                </div>
-                <span class="amount" [class.pos]="t.amount > 0">{{ t.amount | eur }}</span>
-              </button>
-            }
+                  <span class="amount" [class.pos]="t.amount > 0">{{ t.amount | eur }}</span>
+                </button>
+              }
+            </div>
           </div>
         }
       }
@@ -64,7 +65,11 @@ type StatusFilter = '' | 'pendiente' | 'auto' | 'manual';
     <app-category-sheet [txn]="selected()" [categories]="store.categories()" [allowRemove]="true"
                         (picked)="assign($event.id, $event.learn)" (removed)="unassign()" (closed)="selected.set(null)" />
   `,
-  styles: [`.summary { display:flex; justify-content:space-between; font-size:13px; color:var(--muted); padding:0 4px; }`],
+  styles: [`
+    .summary { display:flex; justify-content:space-between; font-size:13px; color:var(--muted); padding:0 4px; }
+    .group-head { display:flex; justify-content:space-between; }
+    .group-head .num { text-transform:none; }
+  `],
 })
 export class MovimientosPage {
   private api = inject(ApiService);
@@ -72,8 +77,8 @@ export class MovimientosPage {
   private router = inject(Router);
   store = inject(StoreService);
 
-  items = signal<Transaction[]>([]);
-  loading = signal(true);
+  /** null = primera carga sin datos en caché. */
+  items = signal<Transaction[] | null>(null);
   query = signal('');
   status = signal<StatusFilter>('');
   catId = signal<number | null>(null);
@@ -89,19 +94,20 @@ export class MovimientosPage {
   catFilter = computed(() => this.store.category(this.catId()));
 
   filtered = computed(() => {
+    const list = this.items() ?? [];
     const q = this.query().trim().toLowerCase();
-    if (!q) return this.items();
-    return this.items().filter((t) =>
-      `${t.counterparty} ${t.description} ${t.category?.name ?? ''}`.toLowerCase().includes(q));
+    if (!q) return list;
+    return list.filter((t) => `${t.counterparty} ${t.description} ${t.category?.name ?? ''}`.toLowerCase().includes(q));
   });
 
   groups = computed(() => {
-    const out: { day: string; label: string; items: Transaction[] }[] = [];
+    const out: DayGroup[] = [];
     for (const t of this.filtered()) {
       const day = t.booking_date ?? '';
       let g = out[out.length - 1];
-      if (!g || g.day !== day) { g = { day, label: dayLabel(t.booking_date), items: [] }; out.push(g); }
+      if (!g || g.day !== day) { g = { day, label: dayLabel(t.booking_date), out: 0, items: [] }; out.push(g); }
       g.items.push(t);
+      if (t.amount < 0) g.out -= t.amount;
     }
     return out;
   });
@@ -115,27 +121,51 @@ export class MovimientosPage {
       this.catId.set(c ? Number(c) : null);
       this.load();
     });
+    effect(() => {
+      // Al deslizar para actualizar (no en la carga inicial, que ya hace queryParamMap).
+      if (this.store.refreshTick() > 0) untracked(() => this.load());
+    });
   }
 
+  private key() { return `mov:${this.status()}:${this.catId() ?? ''}`; }
+  private shownKey = '';
+
   load() {
+    const key = this.key();
+    const cached = this.store.cached<Transaction[]>(key);
+    // Al instante lo guardado; si no hay y cambia lo que se ve, esqueleto. Si es la
+    // misma vista (p. ej. tras un cambio), se deja la lista actual hasta que llegue la nueva.
+    if (cached) this.items.set(cached);
+    else if (key !== this.shownKey) this.items.set(null);
+    this.shownKey = key;
     const f: Record<string, string> = { limit: '1000' };
     if (this.status()) f['status'] = this.status();
     if (this.catId()) f['category_id'] = String(this.catId());
-    this.api.transactions(f).subscribe((t) => { this.items.set(t); this.loading.set(false); });
+    this.api.transactions(f).subscribe((t) => {
+      if (key === this.key()) this.items.set(this.store.remember(key, t));
+    });
   }
 
   setStatus(s: StatusFilter) { this.status.set(s); this.load(); }
   clearCat() { this.router.navigate([], { queryParams: {} }); }
 
+  /** Sustituye un movimiento en la lista (actualización optimista). */
+  private patch(id: number, change: Partial<Transaction>) {
+    this.items.update((list) => (list ?? []).map((x) => (x.id === id ? { ...x, ...change } : x)));
+  }
+
   assign(categoryId: number, learn: boolean) {
     const t = this.selected();
     if (!t) return;
     this.selected.set(null);
-    this.api.assign(t.id, categoryId, learn).subscribe(() => {
-      const c = this.store.category(categoryId);
-      this.store.toast(`Ahora en ${c?.emoji ?? ''} ${c?.name ?? ''}`.trim());
-      this.store.refreshPending();
-      this.load();
+    const c = this.store.category(categoryId) ?? null;
+    this.patch(t.id, { category_id: categoryId, category: c, status: 'manual' });
+    this.api.assign(t.id, categoryId, learn).subscribe({
+      next: () => {
+        this.store.toast(`Ahora en ${c?.emoji ?? ''} ${c?.name ?? ''}`.trim());
+        this.afterChange();
+      },
+      error: () => { this.patch(t.id, t); this.store.toast('No se pudo cambiar. Inténtalo de nuevo.'); },
     });
   }
 
@@ -143,10 +173,17 @@ export class MovimientosPage {
     const t = this.selected();
     if (!t) return;
     this.selected.set(null);
-    this.api.unassign(t.id).subscribe(() => {
-      this.store.toast('Movido a pendientes');
-      this.store.refreshPending();
-      this.load();
+    this.patch(t.id, { category_id: null, category: null, status: 'pendiente' });
+    this.api.unassign(t.id).subscribe({
+      next: () => { this.store.toast('Movido a pendientes'); this.afterChange(); },
+      error: () => { this.patch(t.id, t); this.store.toast('No se pudo cambiar. Inténtalo de nuevo.'); },
     });
+  }
+
+  private afterChange() {
+    this.store.invalidate();
+    this.store.refreshPending();
+    this.store.loadCategories(true);
+    this.load(); // trae los parecidos que se hayan reclasificado
   }
 }

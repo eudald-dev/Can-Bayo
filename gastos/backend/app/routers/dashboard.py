@@ -70,3 +70,34 @@ def dashboard(
         "pendientes": pendientes,
         "por_categoria": [schemas.DashboardCategory(**b) for b in por_categoria],
     }
+
+
+@router.get("/mensual", response_model=list[schemas.MonthTotal])
+def mensual(meses: int = 6, session: Session = Depends(get_db)):
+    """Gastos e ingresos de los últimos `meses` meses (incluido el actual), sin huecos."""
+    meses = max(1, min(meses, 24))
+    today = date.today()
+    keys = []
+    y, m = today.year, today.month
+    for _ in range(meses):
+        keys.append(f"{y:04d}-{m:02d}")
+        y, m = (y, m - 1) if m > 1 else (y - 1, 12)
+    keys.reverse()
+    first = date(int(keys[0][:4]), int(keys[0][5:]), 1)
+
+    totals = {k: {"gastos": 0.0, "ingresos": 0.0} for k in keys}
+    q = session.query(db.Transaction.booking_date, db.Transaction.amount).filter(
+        db.Transaction.booking_date >= first
+    )
+    for booking_date, amount in q:
+        k = booking_date.strftime("%Y-%m")
+        if k not in totals:
+            continue
+        if amount < 0:
+            totals[k]["gastos"] += -amount
+        else:
+            totals[k]["ingresos"] += amount
+    return [
+        {"mes": k, "gastos": round(v["gastos"], 2), "ingresos": round(v["ingresos"], 2)}
+        for k, v in totals.items()
+    ]

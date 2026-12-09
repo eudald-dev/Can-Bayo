@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService, EbAspsp } from '../api.service';
 import { Account, Consent } from '../models';
@@ -115,8 +115,8 @@ export class ConectarPage {
   private api = inject(ApiService);
   private store = inject(StoreService);
   ebOk = signal<boolean | null>(null);
-  accounts = signal<Account[]>([]);
-  consents = signal<Consent[]>([]);
+  accounts = signal<Account[]>(this.store.cached('accounts') ?? []);
+  consents = signal<Consent[]>(this.store.cached('consents') ?? []);
   banks = signal<EbAspsp[]>([]);
   country = signal<'ES' | ''>('ES');
   filter = signal('');
@@ -134,7 +134,11 @@ export class ConectarPage {
   });
 
   constructor() {
-    this.loadAccounts();
+    effect(() => {
+      // Al deslizar para actualizar se sincroniza el banco (StoreService) y se recarga.
+      this.store.refreshTick();
+      untracked(() => this.loadAccounts());
+    });
     this.api.ebStatus().subscribe((s) => {
       this.ebOk.set(s.configured);
       if (s.configured) this.loadBanks('ES', true);
@@ -142,8 +146,9 @@ export class ConectarPage {
   }
 
   loadAccounts() {
-    this.api.accounts().subscribe((a) => this.accounts.set(a));
-    this.api.consents().subscribe((c) => this.consents.set(c.filter((x) => x.status !== 'manual')));
+    this.api.accounts().subscribe((a) => this.accounts.set(this.store.remember('accounts', a)));
+    this.api.consents().subscribe((c) =>
+      this.consents.set(this.store.remember('consents', c.filter((x) => x.status !== 'manual'))));
   }
 
   /** Con autoFallback, si no hay bancos de España (típico en Sandbox) muestra todos. */
@@ -179,15 +184,7 @@ export class ConectarPage {
 
   sync() {
     this.syncing.set(true);
-    this.api.ebSync().subscribe({
-      next: (r) => {
-        this.syncing.set(false);
-        this.store.toast(r.errores?.length ? `Sincronizado con ${r.errores.length} error(es)` : `${r.nuevos} movimiento(s) nuevo(s)`);
-        this.store.refreshPending();
-        this.loadAccounts();
-      },
-      error: () => { this.syncing.set(false); this.store.toast('Error al sincronizar'); },
-    });
+    this.store.refreshAll().then(() => this.syncing.set(false));
   }
 
   isCsv(a: Account) { return a.id.startsWith('csv:'); }

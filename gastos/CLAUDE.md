@@ -53,7 +53,7 @@ uvicorn app.main:app --reload --port 8000   # API en /api, docs en /docs
 npm install
 npm start        # ng serve con proxy /api -> localhost:8000, en localhost:4200
 ```
-**Tests** (backend): `cd gastos/backend && pytest -q` — deben pasar todos (19+).
+**Tests** (backend): `cd gastos/backend && pytest -q` — deben pasar todos (20+).
 Tras cambios en el frontend, **compila**: `cd gastos/frontend && npm run build`.
 
 ## Configuración (`.env` en `gastos/backend`, ver `.env.example`)
@@ -83,6 +83,18 @@ Tras cambios en el frontend, **compila**: `cd gastos/frontend && npm run build`.
 - Táctil: objetivos ≥44px, inputs a 16px (evita el zoom de iOS), `safe-area` para el notch.
 - Hay **un único `<router-outlet>`** en `app.ts` (con dos, cada página se crearía dos veces).
 - `npm run start:movil` sirve en la red local para probar desde el teléfono.
+- **Fluidez:** sin zone.js (`provideZonelessChangeDetection`, todo con signals), View Transitions
+  entre pantallas, rutas con `loadComponent` + precarga, restauración de scroll al volver atrás.
+- **Caché "stale-while-revalidate"** en `StoreService` (`cached`/`remember`/`invalidate`): las
+  pantallas pintan lo último conocido al instante. Tras cualquier cambio, `store.invalidate()`.
+- **Refrescar:** deslizar hacia abajo (móvil) o botón ↻ → `store.refreshAll()` sincroniza el
+  banco y sube `store.refreshTick`; las páginas recargan con
+  `effect(() => { store.refreshTick(); untracked(() => this.load()); })`.
+- Estilos del marco (barras, pestañas, menú) en `src/shell.scss`; tema claro/oscuro/automático
+  con `data-theme` en `<html>` (mixins en `styles.scss`, script en `index.html` sin destello).
+- `month-chart.ts`: gasto de los últimos 6 meses (`GET /api/dashboard/mensual`), serie única;
+  tocar una barra filtra el Resumen por ese mes.
+- Categorías con `uso` (nº de movimientos) para ordenar la hoja por las más usadas.
 
 ## Enable Banking (verificado contra el ejemplo oficial)
 Coincide con `enablebanking-api-samples/python_example/account_information.py`: JWT RS256

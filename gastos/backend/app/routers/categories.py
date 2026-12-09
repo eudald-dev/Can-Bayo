@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .. import database as db
@@ -13,7 +14,20 @@ router = APIRouter(
 
 @router.get("", response_model=list[schemas.CategoryOut])
 def list_categories(session: Session = Depends(get_db)):
-    return session.query(db.Category).order_by(db.Category.name.asc()).all()
+    uso = dict(
+        session.query(db.Transaction.category_id, func.count(db.Transaction.id))
+        .filter(db.Transaction.category_id.isnot(None))
+        .group_by(db.Transaction.category_id)
+        .all()
+    )
+    cats = session.query(db.Category).order_by(db.Category.name.asc()).all()
+    return [
+        schemas.CategoryOut(
+            id=c.id, name=c.name, emoji=c.emoji, color=c.color, kind=c.kind, uso=uso.get(c.id, 0),
+            is_system=bool(c.is_system),
+        )
+        for c in cats
+    ]
 
 
 @router.post("", response_model=schemas.CategoryOut)

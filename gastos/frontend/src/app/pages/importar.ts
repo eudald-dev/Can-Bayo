@@ -105,6 +105,7 @@ export class ImportarPage {
         this.result.set(r);
         this.loading.set(false);
         this.file.set(null);
+        this.store.invalidate();
         this.store.refreshPending();
         this.store.toast(`${r.importados} movimiento(s) importado(s)`);
       },

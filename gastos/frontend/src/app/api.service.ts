@@ -7,6 +7,7 @@ import {
   Consent,
   Dashboard,
   Institution,
+  MonthTotal,
   Transaction,
 } from './models';
 
@@ -30,6 +31,10 @@ export class ApiService {
     if (hasta) params.push(`hasta=${hasta}`);
     if (params.length) q = '?' + params.join('&');
     return this.http.get<Dashboard>(`${BASE}/dashboard${q}`);
+  }
+
+  mensual(meses = 6): Observable<MonthTotal[]> {
+    return this.http.get<MonthTotal[]>(`${BASE}/dashboard/mensual?meses=${meses}`);
   }
 
   // Transacciones

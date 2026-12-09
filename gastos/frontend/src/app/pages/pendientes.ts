@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../api.service';
 import { Transaction } from '../models';
@@ -14,9 +14,9 @@ import { StoreService, dayLabel } from '../store.service';
     <div class="page">
       <div class="page-head"><h1>Pendientes</h1></div>
 
-      @if (loading()) {
+      @if (items() === null) {
         <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
-      } @else if (items().length === 0) {
+      } @else if (items()!.length === 0) {
         <div class="card empty">
           <div class="big">🎉</div>
           <b>¡Todo clasificado!</b>
@@ -50,32 +50,53 @@ import { StoreService, dayLabel } from '../store.service';
 export class PendientesPage {
   private api = inject(ApiService);
   store = inject(StoreService);
-  items = signal<Transaction[]>([]);
+  /** null = cargando por primera vez (sin nada en caché). */
+  items = signal<Transaction[] | null>(this.store.cached('pend') ?? null);
   selected = signal<Transaction | null>(null);
-  loading = signal(true);
   day = dayLabel;
 
   constructor() {
+    effect(() => {
+      this.store.refreshTick();
+      untracked(() => this.load());
+    });
+  }
+
+  load() {
     this.store.loadCategories();
-    this.api.pendientes().subscribe((t) => { this.items.set(t); this.loading.set(false); });
+    this.api.pendientes().subscribe((t) => {
+      this.items.set(this.store.remember('pend', t));
+      this.store.pendingCount.set(t.length);
+    });
   }
 
   assign(categoryId: number, learn: boolean) {
     const t = this.selected();
     if (!t) return;
     this.selected.set(null);
-    const before = this.items().length;
-    this.items.update((list) => list.filter((x) => x.id !== t.id));
-    this.api.assign(t.id, categoryId, learn).subscribe(() => {
-      // El backend aplica lo aprendido a otros pendientes parecidos: recargamos.
-      this.api.pendientes().subscribe((list) => {
-        this.items.set(list);
-        this.store.pendingCount.set(list.length);
-        const extra = before - 1 - list.length;
-        const c = this.store.category(categoryId);
-        const name = `${c?.emoji ?? ''} ${c?.name ?? ''}`.trim();
-        this.store.toast(extra > 0 ? `Asignado a ${name} (+${extra} parecidos)` : `Asignado a ${name}`);
-      });
+    const before = this.items() ?? [];
+    // Optimista: desaparece de la lista al momento.
+    this.items.set(before.filter((x) => x.id !== t.id));
+    this.store.pendingCount.set(before.length - 1);
+    this.api.assign(t.id, categoryId, learn).subscribe({
+      next: () => {
+        this.store.invalidate();
+        // El backend aplica lo aprendido a otros pendientes parecidos: recargamos.
+        this.api.pendientes().subscribe((list) => {
+          this.items.set(this.store.remember('pend', list));
+          this.store.pendingCount.set(list.length);
+          const extra = before.length - 1 - list.length;
+          const c = this.store.category(categoryId);
+          const name = `${c?.emoji ?? ''} ${c?.name ?? ''}`.trim();
+          this.store.toast(extra > 0 ? `Asignado a ${name} (+${extra} parecidos)` : `Asignado a ${name}`);
+          this.store.loadCategories(true); // actualiza el orden por uso
+        });
+      },
+      error: () => {
+        this.items.set(before);
+        this.store.pendingCount.set(before.length);
+        this.store.toast('No se pudo asignar. Inténtalo de nuevo.');
+      },
     });
   }
 }

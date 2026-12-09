@@ -12,6 +12,14 @@ class CategoryOut(BaseModel):
     emoji: str
     color: str
     kind: str
+    uso: int = 0  # nº de movimientos con esta categoría (para ordenar por uso)
+    is_system: bool = False  # las del sistema no se pueden borrar
+
+
+class MonthTotal(BaseModel):
+    mes: str  # "YYYY-MM"
+    gastos: float
+    ingresos: float
 
 
 class CategoryIn(BaseModel):

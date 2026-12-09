@@ -4,7 +4,7 @@ import { ApiService } from '../api.service';
 import { AuthService } from '../auth.service';
 import { Category } from '../models';
 import { IconComponent } from '../icon';
-import { StoreService } from '../store.service';
+import { StoreService, Theme } from '../store.service';
 
 @Component({
   selector: 'app-ajustes',
@@ -28,6 +28,14 @@ import { StoreService } from '../store.service';
         </a>
       </div>
 
+      <h2>Apariencia</h2>
+      <div class="segmented" role="radiogroup" aria-label="Tema">
+        @for (t of themes; track t.id) {
+          <button role="radio" [attr.aria-checked]="store.theme() === t.id" [class.active]="store.theme() === t.id"
+                  (click)="store.setTheme(t.id)">{{ t.label }}</button>
+        }
+      </div>
+
       <h2>Categorías</h2>
       <div class="list">
         @for (c of store.categories(); track c.id) {
@@ -35,9 +43,11 @@ import { StoreService } from '../store.service';
             <span class="avatar" [style.--c]="c.color">{{ c.emoji || '🏷️' }}</span>
             <div class="item-main">
               <div class="item-title">{{ c.name }}</div>
-              <div class="item-sub">{{ c.kind === 'ingreso' ? 'Ingreso' : 'Gasto' }}</div>
+              <div class="item-sub">{{ c.kind === 'ingreso' ? 'Ingreso' : 'Gasto' }}@if (c.uso) { · {{ c.uso }} mov. }</div>
             </div>
-            <button class="icon-btn" (click)="remove(c)" [attr.aria-label]="'Eliminar ' + c.name"><app-icon name="trash" [size]="19" /></button>
+            @if (!c.is_system) {
+              <button class="icon-btn" (click)="remove(c)" [attr.aria-label]="'Eliminar ' + c.name"><app-icon name="trash" [size]="19" /></button>
+            }
           </div>
         }
       </div>
@@ -79,6 +89,11 @@ export class AjustesPage {
   name = signal('');
   color = signal('#4f46e5');
   kind = signal<'gasto' | 'ingreso'>('gasto');
+  themes: { id: Theme; label: string }[] = [
+    { id: 'auto', label: 'Automático' },
+    { id: 'light', label: 'Claro' },
+    { id: 'dark', label: 'Oscuro' },
+  ];
 
   constructor() { this.store.loadCategories(true); }
 
@@ -98,7 +113,12 @@ export class AjustesPage {
   remove(c: Category) {
     if (!confirm(`¿Eliminar "${c.name}"? Sus movimientos volverán a Pendientes.`)) return;
     this.api.deleteCategory(c.id).subscribe({
-      next: () => { this.store.loadCategories(true); this.store.refreshPending(); this.store.toast('Categoría eliminada'); },
+      next: () => {
+        this.store.invalidate();
+        this.store.loadCategories(true);
+        this.store.refreshPending();
+        this.store.toast('Categoría eliminada');
+      },
       error: (e) => this.store.toast(e?.error?.detail || 'No se pudo eliminar'),
     });
   }

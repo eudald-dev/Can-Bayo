@@ -1,0 +1,79 @@
+/* ==========================================================================
+   Marco de la app: barra superior, pestañas (móvil), menú lateral (escritorio)
+   y deslizar para actualizar.
+   ========================================================================== */
+
+app-root { display: block; min-height: 100dvh; }
+
+.topbar {
+  position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 8px;
+  height: calc(var(--topbar-h) + var(--safe-top)); padding: var(--safe-top) 8px 0 16px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: saturate(180%) blur(16px); -webkit-backdrop-filter: saturate(180%) blur(16px);
+  border-bottom: 1px solid transparent; transition: border-color .2s, box-shadow .2s;
+  view-transition-name: topbar;
+}
+.topbar.scrolled { border-bottom-color: var(--border); }
+.topbar .title { flex: 1; min-width: 0; font-size: 20px; font-weight: 700; letter-spacing: -.01em;
+                 white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spinning { animation: spin .9s linear infinite; }
+
+.shell-main { padding: 4px 16px calc(var(--tabbar-h) + var(--safe-bottom) + 24px); max-width: 760px; margin: 0 auto; }
+.shell-main.pulling { transition: none; }
+.shell-main.settle { transition: transform .3s var(--ease); }
+
+/* Indicador de "desliza para actualizar" */
+.ptr {
+  position: fixed; z-index: 25; left: 50%; top: calc(var(--topbar-h) + var(--safe-top) - 40px);
+  width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--surface); color: var(--accent); box-shadow: var(--shadow-lg); pointer-events: none;
+}
+.ptr.settle { transition: transform .3s var(--ease), opacity .3s; }
+
+/* Barra de pestañas */
+.tabbar {
+  position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, 1fr);
+  height: calc(var(--tabbar-h) + var(--safe-bottom)); padding: 0 4px var(--safe-bottom);
+  background: color-mix(in srgb, var(--surface) 90%, transparent); border-top: 1px solid var(--border);
+  backdrop-filter: saturate(180%) blur(16px); -webkit-backdrop-filter: saturate(180%) blur(16px);
+  transition: transform .25s var(--ease); view-transition-name: tabbar;
+}
+.tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0;
+            color: var(--muted); font-weight: 600; font-size: clamp(10px, 2.9vw, 11px); letter-spacing: -.01em; }
+.tabbar a .lbl { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; }
+.tabbar a.active { color: var(--accent); }
+.tabbar .ic { position: relative; display: grid; place-items: center; width: 56px; height: 30px; line-height: 0; }
+/* Píldora de la pestaña activa (estilo Material) */
+.tabbar .ic::before { content: ""; position: absolute; inset: 0; border-radius: 99px; background: var(--accent-soft);
+                      transform: scaleX(.3); opacity: 0; transition: transform .28s var(--ease), opacity .2s; }
+.tabbar a.active .ic::before { transform: none; opacity: 1; }
+.tabbar .ic app-icon { position: relative; }
+.tabbar a:active .ic { transform: scale(.92); }
+.tabbar .dot { position: absolute; z-index: 1; top: -5px; left: 30px; min-width: 18px; height: 18px; padding: 0 5px;
+               border-radius: 99px; background: var(--danger); color: #fff; font-size: 11px; line-height: 14px;
+               text-align: center; border: 2px solid var(--surface); }
+@media (max-width: 899px) and (max-height: 500px) { .tabbar a .lbl { display: none; } }
+/* Móviles muy estrechos (320px): que quepa "Movimientos" */
+@media (max-width: 360px) { .tabbar { padding-inline: 0; } .tabbar a .lbl { padding: 0; letter-spacing: -.03em; } }
+
+.sidebar { display: none; }
+
+@media (min-width: 900px) {
+  .topbar, .tabbar, .ptr { display: none; }
+  app-root:has(.sidebar) { display: grid; grid-template-columns: 248px minmax(0, 1fr); }
+  .sidebar { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; height: 100dvh; padding: 22px 14px;
+             border-right: 1px solid var(--border); background: var(--surface); view-transition-name: sidebar; }
+  .sidebar .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; padding: 0 10px 22px; }
+  .sidebar .logo { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center;
+                   background: var(--accent); color: var(--accent-contrast); }
+  .sidebar nav { display: flex; flex-direction: column; gap: 2px; }
+  .sidebar nav a { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 12px; color: var(--text);
+                   font-weight: 500; transition: background .15s; }
+  .sidebar nav a:hover { background: var(--surface-2); }
+  .sidebar nav a.active { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+  .sidebar .count { margin-left: auto; background: var(--danger); color: #fff; font-size: 12px; font-weight: 700;
+                    padding: 1px 8px; border-radius: 99px; }
+  .sidebar .bottom { margin-top: auto; display: flex; flex-direction: column; gap: 4px; }
+  .sidebar .bottom .btn { justify-content: flex-start; color: var(--muted); }
+  .shell-main { padding: 36px 40px 48px; max-width: 1120px; margin: 0; width: 100%; }
+}
