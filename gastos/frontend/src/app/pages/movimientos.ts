@@ -5,59 +5,85 @@ import { Transaction } from '../models';
 import { EurPipe } from '../eur.pipe';
 import { CategorySheetComponent } from '../category-sheet';
 import { IconComponent } from '../icon';
-import { StoreService, dayLabel } from '../store.service';
+import { InViewDirective } from '../in-view';
+import { StoreService, dayLabel, monogram } from '../store.service';
 
 type StatusFilter = '' | 'pendiente' | 'auto' | 'manual';
 interface DayGroup { day: string; label: string; out: number; items: Transaction[]; }
 
+/** Filas que se pintan por tramo: el resto se crea al acercarse al final (scroll infinito
+ *  sobre datos ya descargados). Con 1.000 movimientos el primer pintado sigue siendo ligero. */
+const PAGE = 60;
+
 @Component({
   selector: 'app-movimientos',
   standalone: true,
-  imports: [EurPipe, CategorySheetComponent, IconComponent],
+  imports: [EurPipe, CategorySheetComponent, IconComponent, InViewDirective],
   template: `
     <div class="page">
-      <div class="page-head"><h1>Movimientos</h1></div>
+      <header class="page-head">
+        <p class="hud">
+          {{ filtered().length }} mov · Gasto <b>{{ totalOut() | eur:'int' }}</b>
+          @if (totalIn()) { · Ingreso {{ totalIn() | eur:'int' }} }
+        </p>
+        <h1 class="wide">Movimientos</h1>
+      </header>
 
       <div class="search">
         <app-icon name="search" [size]="18" />
-        <input class="input" type="search" placeholder="Buscar comercio o concepto" enterkeyhint="search"
-               aria-label="Buscar movimientos" [value]="query()" (input)="query.set($any($event.target).value)" />
+        <input class="input" type="search" placeholder="Buscar comercio, concepto o categoría" enterkeyhint="search"
+               aria-label="Buscar movimientos" [value]="query()" (input)="onQuery($any($event.target).value)" />
       </div>
 
-      <div class="chips">
+      <div class="chips" role="group" aria-label="Filtrar por estado">
         @if (catFilter(); as c) {
-          <button class="chip active" (click)="clearCat()">{{ c.emoji }} {{ c.name }} <app-icon name="x" [size]="14" /></button>
+          <button class="chip active" (click)="clearCat()" [attr.aria-label]="'Quitar filtro ' + c.name">
+            {{ c.emoji }} {{ c.name }} <app-icon name="x" [size]="14" />
+          </button>
         }
         @for (s of statuses; track s.id) {
-          <button class="chip" [class.active]="status() === s.id" (click)="setStatus(s.id)">{{ s.label }}</button>
+          <button class="chip" [class.active]="status() === s.id" [attr.aria-pressed]="status() === s.id"
+                  (click)="setStatus(s.id)">{{ s.label }}</button>
         }
       </div>
 
       @if (items() === null) {
-        <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+        <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
       } @else if (filtered().length === 0) {
-        <div class="card empty"><div class="big">🔍</div><b>Nada por aquí</b>No hay movimientos con estos filtros.</div>
-      } @else {
-        <div class="summary">
-          <span>{{ filtered().length }} movimientos</span>
-          <span class="num">Gastos {{ totalOut() | eur }}</span>
+        <div class="card empty">
+          <span class="readout">0</span>
+          <b>Nada con estos filtros</b>
+          <span>@if (query()) { Prueba con otra palabra o } Quita algún filtro para ver más.</span>
         </div>
+      } @else {
         @for (g of groups(); track g.day) {
-          <div class="lazy-block">
-            <div class="group-head"><span>{{ g.label }}</span>@if (g.out) { <span class="num">−{{ g.out | eur }}</span> }</div>
+          <section class="lazy-block" [attr.aria-label]="g.label">
+            <div class="group-head hud">
+              <span>{{ g.label }}</span>
+              @if (g.out) { <span>{{ -g.out | eur }}</span> }
+            </div>
             <div class="list">
               @for (t of g.items; track t.id) {
                 <button class="item" (click)="selected.set(t)">
-                  <span class="avatar" [class.muted]="!t.category" [style.--c]="t.category?.color">{{ t.category?.emoji || '⏳' }}</span>
+                  @if (t.category) { <span class="avatar" [style.--c]="t.category.color" aria-hidden="true">{{ t.category.emoji }}</span> }
+                  @else { <span class="avatar mono pending" aria-hidden="true">{{ mono(t.counterparty || t.description) }}</span> }
                   <div class="item-main">
                     <div class="item-title">{{ t.counterparty || t.description || 'Movimiento' }}</div>
-                    <div class="item-sub">{{ t.category?.name || 'Pendiente' }}@if (t.status === 'auto') { · auto }</div>
+                    <div class="item-sub">
+                      @if (t.category) { {{ t.category.name }}@if (t.status === 'auto') { <span class="auto"> · auto</span> } }
+                      @else { <span class="acc">Sin clasificar</span> }
+                    </div>
                   </div>
-                  <span class="amount" [class.pos]="t.amount > 0">{{ t.amount | eur }}</span>
+                  <span class="amount" [class.pos]="t.amount > 0">{{ t.amount | eur:'sign' }}</span>
                 </button>
               }
             </div>
-          </div>
+          </section>
+        }
+        @if (limit() < filtered().length) {
+          <div class="more hud" (appInView)="more()">Cargando · {{ limit() }} / {{ filtered().length }}</div>
+        } @else {
+          <p class="end hud">Fin · {{ filtered().length }} movimientos</p>
         }
       }
     </div>
@@ -66,9 +92,9 @@ interface DayGroup { day: string; label: string; out: number; items: Transaction
                         (picked)="assign($event.id, $event.learn)" (removed)="unassign()" (closed)="selected.set(null)" />
   `,
   styles: [`
-    .summary { display:flex; justify-content:space-between; font-size:13px; color:var(--muted); padding:0 4px; }
-    .group-head { display:flex; justify-content:space-between; }
-    .group-head .num { text-transform:none; }
+    .group-head { font-size:10.5px; }
+    .auto { color:var(--muted); }
+    .more, .end { text-align:center; padding:12px 0 4px; }
   `],
 })
 export class MovimientosPage {
@@ -83,26 +109,34 @@ export class MovimientosPage {
   status = signal<StatusFilter>('');
   catId = signal<number | null>(null);
   selected = signal<Transaction | null>(null);
+  limit = signal(PAGE);
+  mono = monogram;
+  private queryTimer: ReturnType<typeof setTimeout> | undefined;
 
   statuses: { id: StatusFilter; label: string }[] = [
     { id: '', label: 'Todos' },
-    { id: 'pendiente', label: 'Pendientes' },
+    { id: 'pendiente', label: 'Sin clasificar' },
     { id: 'auto', label: 'Automáticos' },
     { id: 'manual', label: 'Manuales' },
   ];
 
   catFilter = computed(() => this.store.category(this.catId()));
 
+  /** Texto de búsqueda precalculado una vez por lista (no en cada tecla). */
+  private index = computed(() =>
+    (this.items() ?? []).map((t) => ({
+      t, text: `${t.counterparty} ${t.description} ${t.category?.name ?? ''}`.toLocaleLowerCase('es'),
+    })));
+
   filtered = computed(() => {
-    const list = this.items() ?? [];
-    const q = this.query().trim().toLowerCase();
-    if (!q) return list;
-    return list.filter((t) => `${t.counterparty} ${t.description} ${t.category?.name ?? ''}`.toLowerCase().includes(q));
+    const q = this.query().trim().toLocaleLowerCase('es');
+    const idx = this.index();
+    return q ? idx.filter((x) => x.text.includes(q)).map((x) => x.t) : idx.map((x) => x.t);
   });
 
   groups = computed(() => {
     const out: DayGroup[] = [];
-    for (const t of this.filtered()) {
+    for (const t of this.filtered().slice(0, this.limit())) {
       const day = t.booking_date ?? '';
       let g = out[out.length - 1];
       if (!g || g.day !== day) { g = { day, label: dayLabel(t.booking_date), out: 0, items: [] }; out.push(g); }
@@ -113,6 +147,7 @@ export class MovimientosPage {
   });
 
   totalOut = computed(() => this.filtered().reduce((s, t) => (t.amount < 0 ? s - t.amount : s), 0));
+  totalIn = computed(() => this.filtered().reduce((s, t) => (t.amount > 0 ? s + t.amount : s), 0));
 
   constructor() {
     this.store.loadCategories();
@@ -127,6 +162,14 @@ export class MovimientosPage {
     });
   }
 
+  /** La búsqueda espera a que dejes de teclear 120 ms: escribir nunca va a tirones. */
+  onQuery(v: string) {
+    clearTimeout(this.queryTimer);
+    this.queryTimer = setTimeout(() => { this.query.set(v); this.limit.set(PAGE); }, 120);
+  }
+
+  more() { this.limit.update((n) => n + PAGE); }
+
   private key() { return `mov:${this.status()}:${this.catId() ?? ''}`; }
   private shownKey = '';
 
@@ -137,6 +180,7 @@ export class MovimientosPage {
     // misma vista (p. ej. tras un cambio), se deja la lista actual hasta que llegue la nueva.
     if (cached) this.items.set(cached);
     else if (key !== this.shownKey) this.items.set(null);
+    if (key !== this.shownKey) this.limit.set(PAGE);
     this.shownKey = key;
     const f: Record<string, string> = { limit: '1000' };
     if (this.status()) f['status'] = this.status();
@@ -159,24 +203,39 @@ export class MovimientosPage {
     if (!t) return;
     this.selected.set(null);
     const c = this.store.category(categoryId) ?? null;
+    const prev = { category_id: t.category_id, category: t.category, status: t.status };
     this.patch(t.id, { category_id: categoryId, category: c, status: 'manual' });
     this.api.assign(t.id, categoryId, learn).subscribe({
       next: () => {
-        this.store.toast(`Ahora en ${c?.emoji ?? ''} ${c?.name ?? ''}`.trim());
+        this.store.toast(`${c?.emoji ?? ''} ${c?.name ?? ''}`.trim(), {
+          label: 'Deshacer',
+          run: () => this.revert(t.id, prev),
+        });
         this.afterChange();
       },
-      error: () => { this.patch(t.id, t); this.store.toast('No se pudo cambiar. Inténtalo de nuevo.'); },
+      error: () => { this.patch(t.id, prev); this.store.toast('No se pudo cambiar. Inténtalo de nuevo.'); },
     });
+  }
+
+  /** Deshacer: vuelve a la categoría anterior (o a pendiente si no tenía). */
+  private revert(id: number, prev: Pick<Transaction, 'category_id' | 'category' | 'status'>) {
+    this.patch(id, prev);
+    const req = prev.category_id ? this.api.assign(id, prev.category_id, false) : this.api.unassign(id);
+    req.subscribe({ next: () => this.afterChange(), error: () => this.store.toast('No se pudo deshacer') });
   }
 
   unassign() {
     const t = this.selected();
     if (!t) return;
     this.selected.set(null);
+    const prev = { category_id: t.category_id, category: t.category, status: t.status };
     this.patch(t.id, { category_id: null, category: null, status: 'pendiente' });
     this.api.unassign(t.id).subscribe({
-      next: () => { this.store.toast('Movido a pendientes'); this.afterChange(); },
-      error: () => { this.patch(t.id, t); this.store.toast('No se pudo cambiar. Inténtalo de nuevo.'); },
+      next: () => {
+        this.store.toast('Vuelve a pendientes', { label: 'Deshacer', run: () => this.revert(t.id, prev) });
+        this.afterChange();
+      },
+      error: () => { this.patch(t.id, prev); this.store.toast('No se pudo cambiar. Inténtalo de nuevo.'); },
     });
   }
 

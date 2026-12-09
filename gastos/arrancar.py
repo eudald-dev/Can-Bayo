@@ -31,6 +31,14 @@ VENV = BACKEND / ".venv"
 WINDOWS = os.name == "nt"
 VENV_PY = VENV / ("Scripts/python.exe" if WINDOWS else "bin/python")
 
+# En Windows la consola o una salida redirigida pueden no ser UTF-8 (cp1252) y los
+# símbolos ▸ ⚠ ✖ harían fallar el arranque. Forzamos UTF-8 y, si aun así no cabe, se sustituye.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 
 def say(msg: str) -> None:
     print(f"\033[1;35m▸\033[0m {msg}", flush=True)

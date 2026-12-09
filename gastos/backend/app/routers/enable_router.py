@@ -86,10 +86,15 @@ def callback(body: CallbackIn, session: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="La conexión ha caducado. Empieza de nuevo desde Bancos.")
     try:
         accounts = eb.register_session_accounts(session, body.code)
-        for acc in accounts:
-            eb.sync_account(session, acc)
     except eb.EnableBankingError as e:
         raise HTTPException(status_code=502, detail=str(e))
+    # Primera descarga ya mismo: justo después de autorizar el banco da todo el historial.
+    # Si falla, la conexión sigue hecha y se reintenta en la próxima sincronización.
+    for acc in accounts:
+        try:
+            eb.sync_account(session, acc)
+        except eb.EnableBankingError:
+            session.rollback()
     return accounts
 
 
@@ -97,4 +102,6 @@ def callback(body: CallbackIn, session: Session = Depends(get_db)):
 def sync_all(session: Session = Depends(get_db)):
     from ..sync import sync_all as do_sync
 
-    return do_sync(session)
+    # Desde la app (deslizar para actualizar): no se vuelve a consultar al banco si se hizo hace
+    # poco, para no gastar el cupo diario de consultas que permite cada banco.
+    return do_sync(session, min_minutes=30)

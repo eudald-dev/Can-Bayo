@@ -4,7 +4,7 @@ import { ApiService, EbAspsp } from '../api.service';
 import { Account, Consent } from '../models';
 import { EurPipe } from '../eur.pipe';
 import { IconComponent } from '../icon';
-import { StoreService, timeAgo } from '../store.service';
+import { StoreService, longDate, timeAgo } from '../store.service';
 
 @Component({
   selector: 'app-conectar',
@@ -12,7 +12,10 @@ import { StoreService, timeAgo } from '../store.service';
   imports: [EurPipe, IconComponent, RouterLink],
   template: `
     <div class="page">
-      <div class="page-head"><h1>Bancos</h1></div>
+      <header class="page-head">
+        <p class="hud">{{ accounts().length }} cuenta{{ accounts().length === 1 ? '' : 's' }} · Sync <span class="v">{{ ago(store.lastSync()) }}</span></p>
+        <h1 class="wide">Bancos</h1>
+      </header>
 
       @if (ebOk() === false) {
         <div class="alert warn">
@@ -24,12 +27,12 @@ import { StoreService, timeAgo } from '../store.service';
 
       <h2>Tus cuentas</h2>
       @if (accounts().length === 0) {
-        <div class="card empty"><div class="big">🏦</div><b>Aún no hay cuentas</b>Conecta tu banco abajo o importa un CSV.</div>
+        <div class="card empty"><span class="readout">0</span><b>Aún no hay cuentas</b><span>Conecta tu banco abajo o importa un extracto CSV.</span></div>
       } @else {
         <div class="list">
           @for (a of accounts(); track a.id) {
             <div class="item">
-              <span class="avatar" [style.--c]="isCsv(a) ? '#16a34a' : '#4f46e5'"><app-icon [name]="isCsv(a) ? 'file' : 'wallet'" [size]="20" /></span>
+              <span class="avatar muted"><app-icon [name]="isCsv(a) ? 'file' : 'wallet'" [size]="20" [stroke]="1.8" /></span>
               <div class="item-main">
                 <div class="item-title">{{ a.name }}</div>
                 <div class="item-sub">{{ isCsv(a) ? 'Importada por CSV' : a.institution_name + ' · ' + ago(a.last_synced_at) }}</div>
@@ -50,11 +53,11 @@ import { StoreService, timeAgo } from '../store.service';
             <div class="item">
               <div class="item-main">
                 <div class="item-title">{{ c.banco }}</div>
-                <div class="item-sub">@if (c.caduca) { Caduca el {{ c.caduca.slice(0, 10) }} } @else { Sin fecha de caducidad }</div>
+                <div class="item-sub">@if (c.caduca) { Caduca el {{ long(c.caduca) }} } @else { Sin fecha de caducidad }</div>
               </div>
               @if (daysLeft(c.caduca); as left) {
                 <span class="badge" [class.ok]="left.d > 15" [class.warn]="left.d <= 15 && left.d > 0" [class.danger]="left.d <= 0">
-                  {{ left.d > 0 ? left.d + ' días' : 'caducado' }}
+                  {{ left.d > 0 ? left.d + ' d' : 'Caducado' }}
                 </span>
               }
             </div>
@@ -81,7 +84,7 @@ import { StoreService, timeAgo } from '../store.service';
         <div class="list">
           @for (b of filtered(); track b.name + b.country) {
             <button class="item" (click)="connect(b)" [disabled]="connecting()">
-              @if (b.logo) { <img class="logo" [src]="b.logo" alt="" loading="lazy" /> }
+              @if (b.logo) { <img class="logo" [src]="b.logo" alt="" width="40" height="40" loading="lazy" decoding="async" /> }
               @else { <span class="avatar muted"><app-icon name="bank" [size]="20" /></span> }
               <div class="item-main">
                 <div class="item-title">{{ b.name }}</div>
@@ -96,24 +99,24 @@ import { StoreService, timeAgo } from '../store.service';
       }
 
       <a class="item card" routerLink="/importar">
-        <span class="avatar" style="--c:#16a34a"><app-icon name="upload" [size]="20" /></span>
+        <span class="avatar muted"><app-icon name="upload" [size]="20" [stroke]="1.8" /></span>
         <div class="item-main">
           <div class="item-title">Importar extracto CSV</div>
-          <div class="item-sub">La vía 100% gratis, sin conectar el banco</div>
+          <div class="item-sub">Gratis y sin conectar el banco</div>
         </div>
         <app-icon name="chevron" [size]="20" />
       </a>
     </div>
   `,
   styles: [`
-    .logo { width:42px; height:42px; border-radius:12px; object-fit:contain; background:#fff; border:1px solid var(--border); flex-shrink:0; }
+    .logo { width:40px; height:40px; border-radius:var(--r-row); object-fit:contain; background:#fff; border:1px solid var(--line); flex-shrink:0; }
     .small { font-size:13px; padding:0 4px; }
-    .item.card { border:1px solid var(--border); }
+    .item.card { border:1px solid var(--line); }
   `],
 })
 export class ConectarPage {
   private api = inject(ApiService);
-  private store = inject(StoreService);
+  store = inject(StoreService);
   ebOk = signal<boolean | null>(null);
   accounts = signal<Account[]>(this.store.cached('accounts') ?? []);
   consents = signal<Consent[]>(this.store.cached('consents') ?? []);
@@ -126,6 +129,7 @@ export class ConectarPage {
   connecting = signal(false);
   loadingBanks = signal(false);
   ago = timeAgo;
+  long = (iso: string) => longDate(iso.slice(0, 10));
 
   filtered = computed(() => {
     const f = this.filter().trim().toLowerCase();

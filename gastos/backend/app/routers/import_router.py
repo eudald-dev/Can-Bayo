@@ -37,9 +37,26 @@ def _ensure_account(session: Session, source: str) -> db.Account:
     return account
 
 
-def _external_id(source: str, row: csv_import.ParsedRow) -> str:
+def _external_id(source: str, row: csv_import.ParsedRow, occurrence: int = 0) -> str:
     base = f"{source}|{row.booking_date}|{row.amount}|{row.description}"
+    if occurrence:
+        base += f"|#{occurrence}"
     return "csv:" + hashlib.sha1(base.encode("utf-8")).hexdigest()[:20]
+
+
+def external_ids(source: str, rows: list[csv_import.ParsedRow]) -> list[str]:
+    """Un identificador estable por fila. Dos movimientos idénticos en el mismo extracto
+    (dos cafés de 1,50 € el mismo día) son reales y distintos: el segundo lleva su número
+    de aparición. La primera aparición conserva el identificador de siempre, así que volver
+    a importar el mismo archivo (o uno que se solape) sigue detectando los duplicados."""
+    seen: dict[tuple, int] = {}
+    ids = []
+    for row in rows:
+        key = (row.booking_date, row.amount, row.description)
+        n = seen.get(key, 0)
+        seen[key] = n + 1
+        ids.append(_external_id(source, row, n))
+    return ids
 
 
 @router.post("/csv")
@@ -52,20 +69,27 @@ async def import_csv(
     if not content:
         raise HTTPException(status_code=400, detail="El archivo está vacío.")
 
-    result = csv_import.parse_csv(content)
+    result = csv_import.parse_file(content, file.filename or "")
     if result.errors:
         raise HTTPException(status_code=422, detail=" ".join(result.errors))
 
     account = _ensure_account(session, source)
 
+    ids = external_ids(source, result.rows)
+    # Una sola consulta para saber cuáles ya estaban (en vez de una por fila).
+    existing = {
+        e for (e,) in session.query(db.Transaction.external_id)
+        .filter(db.Transaction.account_id == account.id, db.Transaction.external_id.in_(ids))
+    }
+
     importados = 0
     duplicados = 0
     pendientes = 0
-    for row in result.rows:
-        ext_id = _external_id(source, row)
-        if session.query(db.Transaction).filter_by(account_id=account.id, external_id=ext_id).first():
+    for row, ext_id in zip(result.rows, ids):
+        if ext_id in existing:
             duplicados += 1
             continue
+        existing.add(ext_id)
         category_id = cat.classify(session, row.description, row.counterparty)
         status = "pendiente" if category_id is None else "auto"
         if category_id is None:

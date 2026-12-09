@@ -1,68 +1,99 @@
-import { Component, computed, effect, input, output, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { Category, Transaction } from './models';
-import { EurPipe } from './eur.pipe';
 import { IconComponent } from './icon';
-import { dayLabel } from './store.service';
+import { MoneyComponent } from './money';
+import { StoreService, longDate } from './store.service';
 
-const CLOSE_AT = 110; // px arrastrados hacia abajo para cerrar
-
-/** Hoja inferior para asignar categoría (táctil, se cierra arrastrando hacia abajo). */
+/** Hoja inferior para asignar categoría, sobre <dialog> nativo: capa superior, foco atrapado,
+ *  Esc y fondo cierran. En el móvil se cierra arrastrando hacia abajo (por distancia o por un
+ *  gesto rápido); el arrastre escribe el transform directamente, sin pasar por Angular. */
 @Component({
   selector: 'app-category-sheet',
   standalone: true,
-  imports: [EurPipe, IconComponent],
-  host: { '(document:keydown.escape)': 'close()' },
+  imports: [IconComponent, MoneyComponent],
   template: `
-    @if (txn(); as t) {
-      <div class="sheet-backdrop" (click)="close()" [style.opacity]="1 - dragY() / 400"></div>
-      <div class="sheet" role="dialog" aria-modal="true" aria-label="Elegir categoría"
-           [class.dragging]="dragging()" [style.transform]="dragY() ? 'translateY(' + dragY() + 'px)' : null"
-           (touchstart)="onStart($event)" (touchmove)="onMove($event)" (touchend)="onEnd()" (touchcancel)="onEnd()">
-        <div class="grabber"></div>
-        <div class="head">
-          <div class="item-main">
-            <div class="item-title">{{ t.counterparty || t.description || 'Movimiento' }}</div>
-            <div class="item-sub">{{ day(t.booking_date) }}@if (t.counterparty && t.description) { · {{ t.description }} }</div>
+    <dialog #dlg class="sheet" aria-labelledby="cs-title" (close)="onClose()" (click)="onBackdrop($event)">
+      @if (shown(); as t) {
+        <div class="sheet-in">
+          <div class="grabber" aria-hidden="true"></div>
+          <header class="head">
+            <div class="head-top">
+              <p class="hud">{{ when(t.booking_date) }}@if (t.bank_status === 'pending') { · <b>En curso</b> }</p>
+              <button type="button" class="icon-btn" (click)="close()" aria-label="Cerrar"><app-icon name="x" [size]="20" /></button>
+            </div>
+            <h3 id="cs-title" class="t-title">{{ t.counterparty || t.description || 'Movimiento' }}</h3>
+            @if (t.counterparty && t.description) { <p class="t-desc">{{ t.description }}</p> }
+            <app-money class="t-amount" [value]="t.amount" [signed]="true" />
+          </header>
+
+          <div #scroller class="sheet-scroll">
+            @if (categories().length > 12) {
+              <div class="search find">
+                <app-icon name="search" [size]="18" />
+                <input class="input" type="search" placeholder="Buscar categoría" enterkeyhint="search" aria-label="Buscar categoría"
+                       [value]="query()" (input)="query.set($any($event.target).value)" />
+              </div>
+            }
+            <div class="grid">
+              @for (c of visible(); track c.id) {
+                <button type="button" class="tile" [class.sel]="c.id === t.category_id" [attr.aria-pressed]="c.id === t.category_id"
+                        (click)="pick(c.id)">
+                  <span class="avatar" [style.--c]="c.color">{{ c.emoji || '·' }}</span>
+                  <span class="lbl">{{ c.name }}</span>
+                </button>
+              } @empty {
+                <p class="none muted">Ninguna categoría se llama así. Créala en Ajustes.</p>
+              }
+            </div>
+
+            <label class="switch">
+              <span>Recordar para cargos parecidos<small class="muted">La próxima vez se clasifican solos</small></span>
+              <input type="checkbox" switch class="toggle" [checked]="learn()" (change)="learn.set($any($event.target).checked)" />
+            </label>
+
+            @if (allowRemove() && t.category_id) {
+              <button type="button" class="btn btn-ghost btn-danger btn-block" (click)="removed.emit()">
+                <app-icon name="x" [size]="18" /> Quitar categoría (vuelve a Pendientes)
+              </button>
+            }
           </div>
-          <span class="amount" [class.pos]="t.amount > 0">{{ t.amount | eur }}</span>
         </div>
-
-        <div class="grid">
-          @for (c of ordered(); track c.id) {
-            <button class="tile" [class.sel]="c.id === t.category_id" (click)="pick(c.id)">
-              <span class="avatar" [style.--c]="c.color">{{ c.emoji || '🏷️' }}</span>
-              <span class="lbl">{{ c.name }}</span>
-            </button>
-          }
-        </div>
-
-        <label class="switch">
-          <span>Recordar para cargos parecidos</span>
-          <input type="checkbox" [checked]="learn()" (change)="learn.set($any($event.target).checked)" />
-        </label>
-
-        @if (allowRemove() && t.category_id) {
-          <button class="btn btn-ghost btn-danger btn-block" (click)="removed.emit()">
-            <app-icon name="x" [size]="18" /> Quitar categoría (volver a pendiente)
-          </button>
-        }
-      </div>
-    }
+      }
+    </dialog>
   `,
   styles: [`
-    .sheet.dragging { transition:none; animation:none; }
-    .sheet:not(.dragging) { transition:transform .28s var(--ease); }
-    .head { display:flex; align-items:center; gap:12px; padding:0 4px 14px; border-bottom:1px solid var(--border); margin-bottom:14px; }
-    .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-    @media (min-width:420px){ .grid{ grid-template-columns:repeat(4,1fr); } }
-    @media (min-width:640px){ .grid{ grid-template-columns:repeat(5,1fr); } }
-    @media (min-width:900px){ .grid{ grid-template-columns:repeat(4,1fr); } }
-    .tile { display:flex; flex-direction:column; align-items:center; gap:6px; padding:10px 4px; min-height:84px;
-            border:1px solid var(--border); border-radius:16px; background:var(--surface); transition:transform .1s; }
-    .tile:active { transform:scale(.96); background:var(--surface-2); }
-    .tile.sel { border-color:var(--accent); background:var(--accent-soft); }
-    .lbl { font-size:12px; font-weight:600; text-align:center; line-height:1.2; }
-    .switch { margin-top:10px; font-size:15px; }
+    .head { display:grid; gap:4px; padding:0 16px 14px; border-bottom:1px solid var(--line); }
+    .head-top { display:flex; align-items:center; justify-content:space-between; margin:-6px -10px -4px 0; }
+    .t-title { font:680 20px/1.2 var(--font-display); font-stretch:112%; letter-spacing:-.015em; overflow-wrap:anywhere; }
+    .t-desc { font-size:14px; color:var(--muted); overflow-wrap:anywhere; }
+    .t-amount { font-size:34px; margin-top:6px; }
+    .sheet-scroll { padding-top:14px; }
+    .find { margin-bottom:12px; }
+    .grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
+    @media (min-width:480px) { .grid { grid-template-columns:repeat(4, minmax(0, 1fr)); } }
+    @media (min-width:640px) { .grid { grid-template-columns:repeat(5, minmax(0, 1fr)); } }
+    .tile { display:flex; flex-direction:column; align-items:center; gap:6px; padding:10px 4px 8px; min-height:84px; min-width:0;
+            border:1px solid var(--line); border-radius:var(--r-card); background:transparent; color:inherit;
+            transition:transform var(--dur-ui) var(--ease-out-ui), border-color var(--dur-ui), background-color var(--dur-ui); }
+    .tile:active { transform:scale(.95); background:var(--press); }
+    .tile.sel { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+    .lbl { max-width:100%; font-size:12.5px; font-weight:600; text-align:center; line-height:1.2; hyphens:auto; overflow-wrap:break-word; }
+    .none { grid-column:1 / -1; padding:12px 4px; font-size:14px; }
+    .switch { margin-top:12px; }
+    .switch small { display:block; font-size:13px; }
   `],
 })
 export class CategorySheetComponent {
@@ -72,65 +103,125 @@ export class CategorySheetComponent {
   picked = output<{ id: number; learn: boolean }>();
   removed = output<void>();
   closed = output<void>();
+
+  private store = inject(StoreService);
+  private destroyRef = inject(DestroyRef);
+  private dlg = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
+  private scroller = viewChild<ElementRef<HTMLElement>>('scroller');
+  /** Lo que se pinta: se mantiene mientras la hoja sale, para que no se vacíe al cerrarse. */
+  shown = signal<Transaction | null>(null);
   learn = signal(true);
-  dragY = signal(0);
-  dragging = signal(false);
-  day = dayLabel;
-  private startY = 0;
-  private active = false;
+  query = signal('');
 
   /** Primero las del tipo adecuado (gasto/ingreso) y, dentro, las que más usas. */
   ordered = computed(() => {
-    const t = this.txn();
+    const t = this.shown();
     const wanted = t && t.amount > 0 ? 'ingreso' : 'gasto';
     return [...this.categories()].sort(
       (a, b) =>
         Number(b.kind === wanted) - Number(a.kind === wanted) ||
         (b.uso ?? 0) - (a.uso ?? 0) ||
-        a.name.localeCompare(b.name, 'es'),
+        a.id - b.id,
     );
+  });
+  visible = computed(() => {
+    const q = this.query().trim().toLocaleLowerCase('es');
+    return q ? this.ordered().filter((c) => c.name.toLocaleLowerCase('es').includes(q)) : this.ordered();
   });
 
   constructor() {
-    // Mientras la hoja está abierta, el fondo no se desplaza.
     effect(() => {
-      const open = !!this.txn();
-      document.body.style.overflow = open ? 'hidden' : '';
-      if (open) { this.dragY.set(0); this.dragging.set(false); }
+      const t = this.txn();
+      untracked(() => {
+        const dlg = this.dlg().nativeElement;
+        if (t) {
+          this.shown.set(t);
+          this.query.set('');
+          dlg.style.transform = '';
+          if (!dlg.open) dlg.showModal();
+          this.scroller()?.nativeElement.scrollTo(0, 0);
+        } else if (dlg.open) {
+          dlg.close();
+        }
+      });
     });
+    afterNextRender(() => this.enableDrag());
   }
 
+  when(iso: string | null) { return iso ? longDate(iso) : 'Sin fecha'; }
+
   pick(id: number) {
-    try { navigator.vibrate?.(10); } catch { /* sin soporte */ }
+    this.store.haptic();
     this.picked.emit({ id, learn: this.learn() });
   }
 
   close() {
+    const dlg = this.dlg().nativeElement;
+    if (dlg.open) dlg.close();
+  }
+
+  /** Esc, botón Cerrar, fondo o arrastre: el padre se entera y suelta el movimiento. */
+  onClose() {
     if (this.txn()) this.closed.emit();
   }
 
-  // ---- Arrastrar hacia abajo para cerrar ----
-  onStart(e: TouchEvent) {
-    const sheet = e.currentTarget as HTMLElement;
-    this.active = sheet.scrollTop <= 0; // solo si el contenido está arriba del todo
-    this.startY = e.touches[0].clientY;
+  /** Un clic cuyo destino es el propio <dialog> solo puede venir del fondo (::backdrop). */
+  onBackdrop(e: MouseEvent) {
+    if (e.target === this.dlg().nativeElement) this.close();
   }
-  onMove(e: TouchEvent) {
-    if (!this.active) return;
-    const dy = e.touches[0].clientY - this.startY;
-    if (dy <= 0) { if (this.dragging()) { this.dragY.set(0); } return; }
-    this.dragging.set(true);
-    this.dragY.set(dy);
-  }
-  onEnd() {
-    if (!this.active) return;
-    this.active = false;
-    this.dragging.set(false);
-    if (this.dragY() > CLOSE_AT) {
-      this.dragY.set(0);
-      this.closed.emit();
-    } else {
-      this.dragY.set(0);
-    }
+
+  /** Arrastrar hacia abajo para cerrar. Eventos táctiles pasivos (no frenan el scroll) y
+   *  pintura en requestAnimationFrame. Se cierra si pasa del 30 % de la altura o si el gesto
+   *  es rápido; si no, vuelve a su sitio con la curva de la marca. */
+  private enableDrag() {
+    const dlg = this.dlg().nativeElement;
+    let active = false, decided = false, startY = 0, lastY = 0, lastT = 0, v = 0, dy = 0, raf = 0;
+    const paint = () => { raf = 0; dlg.style.transform = dy ? `translate3d(0, ${dy}px, 0)` : ''; };
+
+    const start = (e: TouchEvent) => {
+      const sc = this.scroller()?.nativeElement;
+      // Dentro de la lista solo si está arriba del todo; si no, es scroll normal.
+      if (e.touches.length > 1 || (sc?.contains(e.target as Node) && sc.scrollTop > 0)) return;
+      if ((e.target as HTMLElement).closest('input')) return;
+      active = true; decided = false; dy = 0; v = 0;
+      startY = lastY = e.touches[0].clientY; lastT = e.timeStamp;
+    };
+    const move = (e: TouchEvent) => {
+      if (!active) return;
+      const y = e.touches[0].clientY;
+      if (!decided) {
+        if (Math.abs(y - startY) < 6) return;
+        decided = true;
+        if (y < startY) { active = false; return; }
+        dlg.classList.add('dragging');
+      }
+      v = (y - lastY) / Math.max(1, e.timeStamp - lastT);
+      lastY = y; lastT = e.timeStamp;
+      dy = Math.max(0, y - startY);
+      if (!raf) raf = requestAnimationFrame(paint);
+    };
+    const end = () => {
+      if (!active) return;
+      active = false;
+      cancelAnimationFrame(raf); raf = 0;
+      dlg.classList.remove('dragging');
+      const dismiss = decided && (dy > dlg.offsetHeight * 0.3 || v > 0.55);
+      dy = 0;
+      dlg.style.transform = '';
+      if (dismiss) this.close();
+    };
+
+    const opts = { passive: true } as const;
+    dlg.addEventListener('touchstart', start, opts);
+    dlg.addEventListener('touchmove', move, opts);
+    dlg.addEventListener('touchend', end, opts);
+    dlg.addEventListener('touchcancel', end, opts);
+    this.destroyRef.onDestroy(() => {
+      cancelAnimationFrame(raf);
+      dlg.removeEventListener('touchstart', start);
+      dlg.removeEventListener('touchmove', move);
+      dlg.removeEventListener('touchend', end);
+      dlg.removeEventListener('touchcancel', end);
+    });
   }
 }

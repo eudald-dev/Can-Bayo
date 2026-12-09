@@ -123,7 +123,7 @@ export class ApiService {
   }
 
   ebSync() {
-    return this.http.post<{ nuevos: number; errores: unknown[] }>(`${BASE}/eb/sync`, {});
+    return this.http.post<{ nuevos: number; errores: { account: string; error: string }[]; omitidas?: number }>(`${BASE}/eb/sync`, {});
   }
 
   // Importar CSV

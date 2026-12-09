@@ -6,9 +6,11 @@
   <base href="/" />
   <!-- viewport-fit=cover: usa toda la pantalla en móviles con notch (safe-area) -->
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-  <meta name="description" content="Controla en qué se va tu dinero cada día." />
-  <meta name="theme-color" content="#f4f5f9" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#0c0d12" media="(prefers-color-scheme: dark)" />
+  <meta name="description" content="En qué se va tu dinero, cada día." />
+  <meta name="color-scheme" content="dark light" />
+  <!-- Grafito y papel de la marca -->
+  <meta name="theme-color" content="#eeefe9" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0f100d" media="(prefers-color-scheme: dark)" />
   <!-- Instalable como app (Añadir a pantalla de inicio) -->
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -18,13 +20,18 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="icon" type="image/x-icon" href="favicon.ico" />
+  <!-- Fuentes de la marca: Mona Sans (ejes de anchura y peso) + Geist Mono.
+       preconnect ahorra la negociación TLS; display=swap pinta ya con la de respaldo. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,300..900&family=Geist+Mono:wght@400;500&display=swap" />
   <script>
     // Tema guardado (Ajustes): se aplica antes de pintar para evitar el destello.
     try {
       var t = localStorage.getItem('theme');
       if (t === 'light' || t === 'dark') {
         document.documentElement.dataset.theme = t;
-        var c = t === 'dark' ? '#0c0d12' : '#f4f5f9';
+        var c = t === 'dark' ? '#0f100d' : '#eeefe9';
         document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { m.setAttribute('content', c); });
       }
     } catch (e) {}
@@ -32,5 +39,6 @@
 </head>
 <body>
   <app-root></app-root>
+  <noscript>Mis Gastos necesita JavaScript.</noscript>
 </body>
 </html>

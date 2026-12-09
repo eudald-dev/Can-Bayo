@@ -57,7 +57,8 @@ uvicorn app.main:app --reload --port 8000   # API en /api, docs en /docs
 npm install
 npm start        # ng serve con proxy /api -> localhost:8000, en localhost:4200
 ```
-**Tests** (backend): `cd gastos/backend && pytest -q` — deben pasar todos (26+).
+**Tests** (backend): `cd gastos/backend && pytest -q` — deben pasar todos (29+). `tests/conftest.py`
+los aísla en una base de datos temporal: **ningún test debe usar `gastos.db`**.
 Tras cambios en el frontend, **compila**: `cd gastos/frontend && npm run build`.
 
 ## Configuración (`.env` en `gastos/backend`, ver `.env.example`)
@@ -83,32 +84,57 @@ Tras cambios en el frontend, **compila**: `cd gastos/frontend && npm run build`.
   real: se sincroniza por sondeo (`POST /api/eb/sync`, pensado para un cron).
 - **CSV import** (`/api/import/csv`) es la vía 100% gratis y sin dependencias: autodetecta
   separador, formato de número y columnas (Sabadell con `;` y decimales europeos; Revolut
-  con `,` e inglés). Deduplica por hash.
+  con `,` e inglés; en Revolut suma la comisión e ignora revertidos). Deduplica por hash; dos
+  filas idénticas en un mismo extracto son movimientos distintos (`external_ids` numera la 2.ª).
 - **Clasificación:** reglas aprendidas (prioridad 100) ganan a las por defecto (500).
   Al asignar un pendiente se crea una regla (`learn_rule`).
 
-## Diseño (mobile-first)
-- La app se usa sobre todo en el **móvil**: barra de pestañas inferior en <900px, menú lateral
-  en escritorio. Es instalable (manifest + iconos en `frontend/public/`).
-- **Sistema de diseño global en `src/styles.scss`** (tokens CSS, modo oscuro, `.card`, `.list`,
-  `.item`, `.avatar`, `.chip`, `.segmented`, `.btn`, `.alert`, `.sheet`, `.toast`…). Los
-  componentes reutilizan esas clases; sus estilos propios deben ser pequeños (límite de 4 kB
-  por componente en `angular.json`).
+## Diseño (mobile-first) · marca de Eu «Precisión cinemática»
+- **Marca:** la de Eu para apps (skill `marca-eu`), en versión de app diaria: grafito (oscuro)
+  o papel (claro) según el sistema, **Mona Sans + Geist Mono**, lecturas HUD en mono
+  (`.hud`, «Sync · hace 5 min»), cifras con `.num`/`app-money`, y **un solo acento ámbar** para
+  lo que pide acción (pendientes, botón primario, pestaña activa). Nada de degradados, sombras
+  ni emojis decorativos (los emojis son solo de las categorías, que son datos del usuario).
+- **Tokens:** `src/styles/tokens.css` es copia literal de la marca (fuente de verdad de color,
+  curvas y duraciones); no se edita aquí. Los tokens propios de la app van al principio de
+  `src/styles.scss`. Nunca valores sueltos en componentes.
+- **Sistema global en `src/styles.scss`** (`.page-head`, `h2` numerado con regla, `.card`,
+  `.list`/`.item`, `.avatar` (`.mono .pending` = monograma de comercio sin categoría), `.chip`,
+  `.segmented`, `.btn`, `.alert`, `.badge`, `.empty .readout`, `.toggle`, `dialog.sheet`,
+  `.toast`…). Componentes con estilos pequeños (límite de 4 kB en `angular.json`).
+  `.scene` = tarjeta siempre en grafito (la cifra del Resumen, login, vuelta del banco).
 - Táctil: objetivos ≥44px, inputs a 16px (evita el zoom de iOS), `safe-area` para el notch.
 - Hay **un único `<router-outlet>`** en `app.ts` (con dos, cada página se crearía dos veces).
 - `npm run start:movil` sirve en la red local para probar desde el teléfono.
-- **Fluidez:** sin zone.js (`provideZonelessChangeDetection`, todo con signals), View Transitions
-  entre pantallas, rutas con `loadComponent` + precarga, restauración de scroll al volver atrás.
-- **Caché "stale-while-revalidate"** en `StoreService` (`cached`/`remember`/`invalidate`): las
-  pantallas pintan lo último conocido al instante. Tras cualquier cambio, `store.invalidate()`.
+- **Rendimiento:** sin zone.js (todo con signals); los gestos (deslizar para actualizar, arrastrar
+  la hoja) escriben `transform` en `requestAnimationFrame` con listeners pasivos, **sin signals
+  por fotograma**. Solo se animan `transform`/`opacity`. Movimientos pinta por tramos de 60
+  (`in-view.ts`); el gráfico va en `@defer (on viewport)`; búsqueda con espera de 120 ms.
+- **Transiciones:** View Transitions direccionales según el orden de pestañas
+  (`onViewTransitionCreated` en `app.config.ts` pone `data-vt`); barras con
+  `view-transition-name` propio, quietas. Cambiar solo query params no anima.
+  `store.listChange(fn)` anima listas (las filas llevan `.vt-row` y `--vtn`).
+- **Hoja de categorías** (`category-sheet.ts`): `<dialog>` nativo con `showModal()`, entrada y
+  salida con `@starting-style` + `allow-discrete`, arrastrar para cerrar (30 % o gesto rápido).
+- **Avisos** (`store.toast(msg, { label, run })`): popover para quedar sobre las hojas; con
+  acción («Deshacer») duran 5 s.
+- **Pendientes = cola de revisión** (estilo Copilot): progreso «Revisión · 03 / 15», atajos de
+  un toque con las 3 categorías más usadas (`store.topCategories`, desempata por id = orden
+  por defecto), «Otra…» abre la hoja, y «Deshacer».
+- **Caché "stale-while-revalidate" persistente** en `StoreService`: lo pequeño (`dash:*`,
+  `recent`, `pend`, `cats`…) se guarda en `localStorage` (`swr:v1`) para pintar al instante al
+  abrir la app; `store.forget()` al cerrar sesión. Tras cualquier cambio, `store.invalidate()`.
+- **Service worker** (`ngsw-config.json`, solo en la versión compilada): arranque instantáneo,
+  API con estrategia `freshness` (sin red, lo último conocido) y aviso «Versión nueva · Recargar».
 - **Refrescar:** deslizar hacia abajo (móvil) o botón ↻ → `store.refreshAll()` sincroniza el
   banco y sube `store.refreshTick`; las páginas recargan con
   `effect(() => { store.refreshTick(); untracked(() => this.load()); })`.
 - Estilos del marco (barras, pestañas, menú) en `src/shell.scss`; tema claro/oscuro/automático
-  con `data-theme` en `<html>` (mixins en `styles.scss`, script en `index.html` sin destello).
-- `month-chart.ts`: gasto de los últimos 6 meses (`GET /api/dashboard/mensual`), serie única;
-  tocar una barra filtra el Resumen por ese mes.
-- Categorías con `uso` (nº de movimientos) para ordenar la hoja por las más usadas.
+  con `data-theme` en `<html>` (script en `index.html` sin destello; colores en `THEME_COLOR`).
+- `month-chart.ts`: gasto de los últimos 6 meses con la media como regla discontinua; tocar
+  una barra filtra el Resumen por ese mes. El Resumen muestra el **ritmo del mes** (previsión a
+  fin de mes y comparación con lo que sueles llevar gastado a ese día).
+- Importes con `eur` (signo menos tipográfico «−»; `'sign'` añade «+», `'int'` sin céntimos).
 
 ## Enable Banking (verificado contra el ejemplo oficial)
 Coincide con `enablebanking-api-samples/python_example/account_information.py`: JWT RS256

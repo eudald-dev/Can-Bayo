@@ -6,13 +6,17 @@ import { AuthService } from '../auth.service';
   selector: 'app-login',
   standalone: true,
   template: `
-    <div class="wrap">
-      <form class="card card-pad box" (submit)="submit($event, pw.value)">
-        <div class="logo">€</div>
-        <h1>Mis Gastos</h1>
-        <p class="lead">Introduce tu contraseña para entrar.</p>
-        <input #pw class="input" type="password" placeholder="Contraseña" autocomplete="current-password" autofocus />
-        @if (error()) { <div class="alert danger">{{ error() }}</div> }
+    <div class="wrap scene">
+      <form class="box" (submit)="submit($event, pw.value)" novalidate>
+        <p class="hud">Acceso · <b>Privado</b></p>
+        <h1 class="wide">Gastos<i aria-hidden="true"></i></h1>
+        <p class="lead">Tu dinero, cada día. Introduce tu contraseña para entrar.</p>
+        <div class="field">
+          <label for="pw">Contraseña</label>
+          <input #pw id="pw" class="input" type="password" autocomplete="current-password" autofocus
+                 [attr.aria-invalid]="error() ? 'true' : null" aria-describedby="pw-err" (input)="error.set('')" />
+          <p id="pw-err" class="err" role="alert">{{ error() }}</p>
+        </div>
         <button class="btn btn-primary btn-block" type="submit" [disabled]="loading()">
           {{ loading() ? 'Entrando…' : 'Entrar' }}
         </button>
@@ -20,10 +24,15 @@ import { AuthService } from '../auth.service';
     </div>
   `,
   styles: [`
-    .wrap { min-height:100dvh; display:grid; place-items:center; padding:20px 16px calc(20px + var(--safe-bottom)); }
-    .box { width:100%; max-width:380px; display:flex; flex-direction:column; gap:14px; padding:28px 22px; }
-    .logo { width:52px; height:52px; border-radius:16px; display:grid; place-items:center; font-size:26px; font-weight:800;
-            background:var(--accent); color:var(--accent-contrast); }
+    .wrap { min-height:100dvh; display:grid; align-items:end; padding:24px 20px calc(32px + var(--safe-bottom)); }
+    .box { width:100%; max-width:400px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }
+    h1 { font-size:56px; line-height:.9; text-transform:uppercase; display:flex; align-items:flex-start; gap:6px; }
+    h1 i { width:12px; height:12px; border-radius:50%; background:var(--accent); margin-top:6px; }
+    .field label { font-size:14px; font-weight:600; }
+    .err { font-size:13px; color:var(--danger); min-height:1em; }
+    .err:empty { display:none; }
+    [aria-invalid="true"] { border-color:var(--danger); }
+    @media (min-width:900px) { .wrap { align-items:center; } }
   `],
 })
 export class LoginPage {
@@ -34,12 +43,12 @@ export class LoginPage {
 
   submit(e: Event, password: string) {
     e.preventDefault();
-    if (!password) return;
+    if (!password) { this.error.set('Escribe tu contraseña.'); return; }
     this.loading.set(true);
     this.error.set('');
     this.auth.login(password).subscribe({
       next: () => this.router.navigate(['/']),
-      error: () => { this.error.set('Contraseña incorrecta.'); this.loading.set(false); },
+      error: () => { this.error.set('Contraseña incorrecta. Revisa mayúsculas y vuelve a probar.'); this.loading.set(false); },
     });
   }
 }

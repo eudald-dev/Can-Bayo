@@ -9,19 +9,22 @@ import { StoreService } from '../store.service';
   imports: [RouterLink],
   template: `
     <div class="page">
-      <div class="card card-pad center">
+      <div class="card scene center" aria-live="polite">
         @if (state() === 'loading') {
+          <p class="hud">Conexión · <b>En curso</b></p>
           <div class="spinner"></div>
-          <h1>Conectando con tu banco…</h1>
-          <p class="lead">Descargando tus cuentas y movimientos.</p>
+          <h1 class="wide">Conectando con tu banco</h1>
+          <p class="lead">Descargando tus cuentas y movimientos de los últimos 90 días.</p>
         } @else if (state() === 'ok') {
-          <div class="big">✅</div>
-          <h1>¡Banco conectado!</h1>
-          <p class="lead">{{ nAccounts() }} cuenta(s) importada(s) con sus movimientos.</p>
-          <a routerLink="/" class="btn btn-primary btn-block">Ver resumen</a>
+          <p class="hud">Conexión · <b>Lista</b></p>
+          <span class="readout num">{{ nAccounts() }}</span>
+          <h1 class="wide">Banco conectado</h1>
+          <p class="lead">{{ nAccounts() === 1 ? 'Cuenta importada' : 'Cuentas importadas' }} con sus movimientos. Lo que no se reconozca te espera en Pendientes.</p>
+          <a routerLink="/pendientes" class="btn btn-primary btn-block">Clasificar pendientes</a>
+          <a routerLink="/" class="btn btn-block">Ver el resumen</a>
         } @else {
-          <div class="big">⚠️</div>
-          <h1>No se pudo conectar</h1>
+          <p class="hud">Conexión · Error</p>
+          <h1 class="wide">No se pudo conectar</h1>
           <p class="lead">{{ errorMsg() }}</p>
           <a routerLink="/conexion" class="btn btn-primary btn-block">Volver a intentarlo</a>
         }
@@ -29,9 +32,9 @@ import { StoreService } from '../store.service';
     </div>
   `,
   styles: [`
-    .center { text-align:center; display:flex; flex-direction:column; gap:12px; padding:32px 20px; margin-top:24px; }
-    .center h1 { font-size:22px; }
-    .big { font-size:48px; }
+    .center { text-align:center; display:grid; justify-items:center; gap:12px; padding:32px 20px; margin-top:16px; }
+    .center h1 { font-size:26px; line-height:1.1; }
+    .readout { font-size:64px; line-height:1; color:var(--accent); }
   `],
 })
 export class CallbackPage {
@@ -61,7 +64,9 @@ export class CallbackPage {
       next: (accounts) => {
         this.nAccounts.set(accounts.length);
         this.state.set('ok');
+        this.store.invalidate();
         this.store.refreshPending();
+        this.store.haptic();
       },
       error: (e) => this.fail(e?.error?.detail || 'Error al crear la sesión con el banco.'),
     });

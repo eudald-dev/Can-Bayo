@@ -1,0 +1,86 @@
+/* Marca de Eu · ADN «Precisión cinemática» · tokens v1.0 (8 nov 2026)
+   Escenas oscuras para contar, papel para leer y un solo acento ámbar.
+   Importa este archivo antes que cualquier otro estilo. Las secciones-escena llevan la clase .scene
+   (siempre oscuras); el resto sigue al sistema: oscuro por defecto, papel si el sistema está en claro. */
+:root {
+  color-scheme: dark;
+
+  /* color · escena (oscuro, modo por defecto) */
+  --bg: #0f100d;              /* grafito: fondo de escena */
+  --surface: #171914;         /* capas sobre grafito: tarjetas, paneles */
+  --surface-2: #1f221b;       /* capa elevada, hover de filas, píldora activa */
+  --line: #2d3128;            /* bordes y divisores: la profundidad sale de aquí, no de sombras */
+  --text: #ecede5;            /* hueso */
+  --muted: #949a8c;           /* texto secundario y lecturas HUD · 6,6:1 sobre --bg */
+  --accent: #ffb224;          /* ámbar de instrumento: la única señal · 10,6:1 sobre --bg */
+  --on-accent: #140d01;       /* texto sobre ámbar · 10,8:1 */
+  --accent-ink: #8f5600;      /* ámbar para texto sobre claro · 5,2:1 sobre papel */
+  --accent-text: var(--accent); /* el ámbar correcto para texto en cada superficie */
+  --danger: #e5654f;          /* solo errores de formulario; no es un segundo acento · 5,7:1 */
+  --chip: rgb(15 16 13 / .86);  /* fondo de etiquetas sobre fotos */
+
+  /* materiales: neutros con textura para productos, fondos de foto y 3D */
+  --grafito: #0f100d; --papel: #eeefe9; --tinta: #13140f; --hueso: #ecede5;
+  --oliva: #3b4231; --corcho: #946a46; --hielo: #a3a6b3;
+
+  /* tipografía: Mona Sans (ejes wdth 75–125 y wght 300–900) + Geist Mono */
+  --font-display: "Mona Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-text: "Mona Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --fs-body: 17px; --lh-body: 1.55; --measure: 64ch;
+  --fs-hud: 11px; --ls-hud: .09em;
+  --fs-hero: clamp(72px, min(13.4vw, 20.5svh), 216px);  /* titular de portada, condensado */
+  --fs-scene: clamp(54px, 9vw, 132px);                   /* titular de escena, condensado */
+  --fs-1: clamp(44px, 6.6vw, 96px);
+  --fs-2: clamp(36px, 4.4vw, 64px);
+  --fs-3: clamp(28px, 2.8vw, 40px);
+  --fs-4: 24px;
+  --fs-stat: clamp(64px, 9.6vw, 132px);                  /* cifras grandes */
+
+  /* espacio y retícula */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px;
+  --space-6: 32px; --space-7: 48px; --space-8: 64px; --space-9: 96px; --space-10: 120px;
+  --wrap: 1320px; --gutter: 16px; --nav-h: 60px; --section-y: 96px;
+
+  /* forma: casi sin sombras */
+  --r-hud: 2px; --r-card: 12px; --r-pill: 999px;
+
+  /* movimiento: dos velocidades. La interfaz responde en 160–240 ms; las escenas entran en 750–1200 ms */
+  --ease-out-ui: cubic-bezier(.23, 1, .32, 1);    /* respuesta de interfaz · Raycast */
+  --ease-out: cubic-bezier(.19, 1, .22, 1);       /* entradas de escena y texto · Floema, Lando, Linear */
+  --ease-in-out: cubic-bezier(.65, .05, 0, 1);    /* transiciones entre escenas · Lando Norris */
+  --ease-standard: cubic-bezier(.4, 0, .2, 1);    /* cambios de estado y salidas · Dropbox, Apple */
+  --dur-ui: 160ms;      /* hover y pulsación */
+  --dur-fast: 240ms;    /* menús, tooltips, toggles, salidas de hojas */
+  --dur-base: 400ms;    /* paneles, hojas, modales */
+  --dur-reveal: 750ms;  /* entradas al hacer scroll */
+  --dur-scene: 1200ms;  /* cambios de escena o de página */
+  --stagger: 60ms;      /* entre elementos de una misma entrada */
+}
+
+/* papel: lectura en claro cuando el sistema está en modo claro, o con data-theme="light" */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --bg: #eeefe9; --surface: #ffffff; --surface-2: #f4f5f0; --line: #d5d8cd;
+    --text: #13140f; --muted: #5b5f54; --accent-text: var(--accent-ink); --danger: #b8402c;
+  }
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #eeefe9; --surface: #ffffff; --surface-2: #f4f5f0; --line: #d5d8cd;
+  --text: #13140f; --muted: #5b5f54; --accent-text: var(--accent-ink); --danger: #b8402c;
+}
+
+/* escena: siempre oscura, en cualquier modo */
+.scene, [data-surface="scene"] {
+  color-scheme: dark;
+  --bg: #0f100d; --surface: #171914; --surface-2: #1f221b; --line: #2d3128;
+  --text: #ecede5; --muted: #949a8c; --accent-text: var(--accent); --danger: #e5654f;
+  background: var(--bg); color: var(--text);
+}
+
+/* menos movimiento: las duraciones largas desaparecen */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-ui: 0ms; --dur-fast: 0ms; --dur-base: 0ms; --dur-reveal: 0ms; --dur-scene: 0ms; --stagger: 0ms; }
+}

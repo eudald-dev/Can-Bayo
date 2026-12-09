@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../api.service';
 import { AuthService } from '../auth.service';
@@ -12,17 +12,20 @@ import { StoreService, Theme } from '../store.service';
   imports: [RouterLink, IconComponent],
   template: `
     <div class="page">
-      <div class="page-head"><h1>Ajustes</h1></div>
+      <header class="page-head">
+        <p class="hud">{{ store.categories().length }} categorías · Tema <b>{{ themeLabel() }}</b></p>
+        <h1 class="wide">Ajustes</h1>
+      </header>
 
       <h2>Datos</h2>
       <div class="list">
         <a class="item" routerLink="/conexion">
-          <span class="avatar" style="--c:#4f46e5"><app-icon name="bank" [size]="20" /></span>
+          <span class="avatar muted"><app-icon name="bank" [size]="20" [stroke]="1.8" /></span>
           <div class="item-main"><div class="item-title">Conectar banco</div><div class="item-sub">Enable Banking · Sabadell, Revolut…</div></div>
           <app-icon name="chevron" [size]="20" />
         </a>
         <a class="item" routerLink="/importar">
-          <span class="avatar" style="--c:#16a34a"><app-icon name="upload" [size]="20" /></span>
+          <span class="avatar muted"><app-icon name="upload" [size]="20" [stroke]="1.8" /></span>
           <div class="item-main"><div class="item-title">Importar CSV</div><div class="item-sub">Extractos descargados del banco</div></div>
           <app-icon name="chevron" [size]="20" />
         </a>
@@ -40,7 +43,7 @@ import { StoreService, Theme } from '../store.service';
       <div class="list">
         @for (c of store.categories(); track c.id) {
           <div class="item">
-            <span class="avatar" [style.--c]="c.color">{{ c.emoji || '🏷️' }}</span>
+            <span class="avatar" [style.--c]="c.color">{{ c.emoji || '·' }}</span>
             <div class="item-main">
               <div class="item-title">{{ c.name }}</div>
               <div class="item-sub">{{ c.kind === 'ingreso' ? 'Ingreso' : 'Gasto' }}@if (c.uso) { · {{ c.uso }} mov. }</div>
@@ -55,8 +58,8 @@ import { StoreService, Theme } from '../store.service';
       <h2>Nueva categoría</h2>
       <div class="card card-pad stack">
         <div class="new">
-          <input class="input emoji" placeholder="🙂" maxlength="2" [value]="emoji()" (input)="emoji.set($any($event.target).value)" />
-          <input class="input" placeholder="Nombre (p. ej. Gimnasio)" [value]="name()" (input)="name.set($any($event.target).value)" />
+          <input class="input emoji" placeholder="🙂" maxlength="2" aria-label="Emoji" [value]="emoji()" (input)="emoji.set($any($event.target).value)" />
+          <input class="input" placeholder="Nombre (p. ej. Gimnasio)" aria-label="Nombre de la categoría" [value]="name()" (input)="name.set($any($event.target).value)" />
           <input class="color" type="color" [value]="color()" (input)="color.set($any($event.target).value)" aria-label="Color" />
         </div>
         <div class="segmented">
@@ -64,7 +67,7 @@ import { StoreService, Theme } from '../store.service';
           <button [class.active]="kind() === 'ingreso'" (click)="kind.set('ingreso')">Ingreso</button>
         </div>
         <button class="btn btn-primary btn-block" (click)="add()" [disabled]="!name().trim()">
-          <app-icon name="plus" [size]="20" /> Añadir categoría
+          <app-icon name="plus" [size]="20" /> {{ name().trim() ? 'Añadir «' + name().trim() + '»' : 'Añadir categoría' }}
         </button>
       </div>
 
@@ -77,7 +80,7 @@ import { StoreService, Theme } from '../store.service';
   styles: [`
     .new { display:grid; grid-template-columns:56px 1fr 48px; gap:8px; }
     .emoji { text-align:center; padding:0; font-size:22px; }
-    .color { width:48px; height:48px; padding:4px; border:1px solid var(--border); border-radius:14px; background:var(--surface); }
+    .color { width:48px; height:48px; padding:4px; border:1px solid var(--line); border-radius:var(--r-field); background:var(--surface); }
   `],
 })
 export class AjustesPage {
@@ -87,13 +90,15 @@ export class AjustesPage {
   store = inject(StoreService);
   emoji = signal('');
   name = signal('');
-  color = signal('#4f46e5');
+  color = signal('#946a46');
   kind = signal<'gasto' | 'ingreso'>('gasto');
   themes: { id: Theme; label: string }[] = [
     { id: 'auto', label: 'Automático' },
     { id: 'light', label: 'Claro' },
     { id: 'dark', label: 'Oscuro' },
   ];
+
+  themeLabel = computed(() => this.themes.find((t) => t.id === this.store.theme())?.label ?? '');
 
   constructor() { this.store.loadCategories(true); }
 
@@ -125,6 +130,7 @@ export class AjustesPage {
 
   logout() {
     this.auth.logout();
+    this.store.forget();
     this.router.navigate(['/login']);
   }
 }

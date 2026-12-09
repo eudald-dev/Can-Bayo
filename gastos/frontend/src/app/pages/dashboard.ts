@@ -4,24 +4,28 @@ import { ApiService } from '../api.service';
 import { Consent, Dashboard, MonthTotal, Transaction } from '../models';
 import { EurPipe } from '../eur.pipe';
 import { IconComponent } from '../icon';
-import { MonthChartComponent, monthName } from '../month-chart';
-import { StoreService, dayLabel, isoDate } from '../store.service';
+import { MoneyComponent } from '../money';
+import { MonthChartComponent } from '../month-chart';
+import { StoreService, dayLabel, isoDate, longDate, monogram, monthName } from '../store.service';
 
 type Period = 'mes' | 'anterior' | '3m' | 'año' | 'todo' | 'sel';
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [RouterLink, EurPipe, IconComponent, MonthChartComponent],
+  imports: [RouterLink, EurPipe, IconComponent, MoneyComponent, MonthChartComponent],
   template: `
     <div class="page">
-      <div class="page-head"><h1>Resumen</h1></div>
+      <header class="page-head">
+        <p class="hud">{{ today }}</p>
+        <h1 class="wide">Resumen</h1>
+      </header>
 
       <div class="chips" role="tablist" aria-label="Periodo">
         @if (period() === 'sel') {
           <!-- El mes elegido en el gráfico va primero, para que se vea sin desplazar -->
           <button class="chip active" (click)="setPeriod('mes')" aria-label="Quitar filtro de mes">
-            <span style="text-transform:capitalize">{{ periodLabel() }}</span> <app-icon name="x" [size]="14" />
+            <span class="cap">{{ periodLabel() }}</span> <app-icon name="x" [size]="14" />
           </button>
         }
         @for (p of periods; track p.id) {
@@ -33,13 +37,30 @@ type Period = 'mes' | 'anterior' | '3m' | 'año' | 'todo' | 'sel';
       <div class="cols">
         <div class="col-left">
           @if (data(); as d) {
-            <section class="card card-pad hero" style="order:1">
-              <div class="hero-label">Has gastado · {{ periodLabel() }}</div>
-              <div class="hero-value num">{{ d.total_gastos | eur }}</div>
-              <div class="hero-stats">
-                <div><span>Ingresos</span><b class="num">{{ d.total_ingresos | eur }}</b></div>
-                <div><span>Balance</span><b class="num">{{ d.balance >= 0 ? '+' : '' }}{{ d.balance | eur }}</b></div>
-              </div>
+            <!-- Escena: la cifra del periodo es la protagonista (siempre en grafito) -->
+            <section class="card scene hero" aria-label="Gasto del periodo">
+              <p class="hud">Gasto · <span class="cap">{{ periodLabel() }}</span></p>
+              <app-money class="hero-n" [value]="d.total_gastos" />
+
+              @if (pace(); as p) {
+                <div class="ruler" aria-hidden="true">
+                  <span class="proj" [style.--v]="p.projPos"></span>
+                  <span class="fill" [style.--v]="p.fill"></span>
+                  @if (p.avg) { <span class="tick" [style.left.%]="p.avgPos * 100"></span> }
+                </div>
+                <p class="hud ruler-legend">
+                  <span>Día {{ pad(p.day) }} / {{ p.days }}</span>
+                  <span>Previsión <b>{{ p.proj | eur:'int' }}</b></span>
+                  @if (p.avg) { <span>Media {{ p.avg | eur:'int' }}</span> }
+                </p>
+                <p class="verdict">{{ p.verdict }}</p>
+              }
+
+              <dl class="stats">
+                <div><dt class="hud">Ingresos</dt><dd class="num">{{ d.total_ingresos | eur:'sign' }}</dd></div>
+                <div><dt class="hud">Balance</dt><dd class="num">{{ d.balance | eur:'sign' }}</dd></div>
+              </dl>
+
               @if (d.por_categoria.length) {
                 <div class="mix" aria-hidden="true">
                   @for (c of d.por_categoria; track c.category_name) {
@@ -50,18 +71,18 @@ type Period = 'mes' | 'anterior' | '3m' | 'año' | 'todo' | 'sel';
             </section>
 
             @if (d.pendientes > 0) {
-              <a routerLink="/pendientes" class="alert warn" style="order:2">
-                <app-icon name="inbox" [size]="20" />
-                <span class="grow"><b>{{ d.pendientes }} sin clasificar.</b> Tócalo para asignarlos en un momento.</span>
+              <a routerLink="/pendientes" class="alert warn pend">
+                <span class="pend-n num">{{ d.pendientes }}</span>
+                <span class="grow"><b>Sin clasificar.</b> Un toque cada uno y la app aprende el comercio.</span>
                 <app-icon name="chevron" [size]="20" />
               </a>
             }
           } @else {
-            <div class="skeleton" style="height:190px; order:1"></div>
+            <div class="skeleton" style="height:268px"></div>
           }
 
           @for (c of expiring(); track c.requisition_id) {
-            <a routerLink="/conexion" class="alert" [class.danger]="c.days <= 0" [class.warn]="c.days > 0" style="order:2">
+            <a routerLink="/conexion" class="alert" [class.danger]="c.days <= 0" [class.warn]="c.days > 0">
               <app-icon name="alert" [size]="20" />
               <span class="grow">
                 @if (c.days > 0) { <b>El permiso de {{ c.banco }} caduca en {{ c.days }} día{{ c.days === 1 ? '' : 's' }}.</b> }
@@ -72,29 +93,33 @@ type Period = 'mes' | 'anterior' | '3m' | 'año' | 'todo' | 'sel';
             </a>
           }
 
-          @if (months().length) {
-            <section style="order:4">
-              <h2>Últimos 6 meses
-                @if (avg()) { <span class="h2-note">· media {{ avg() | eur }}/mes</span> }
-              </h2>
-              <div class="card card-pad">
-                <app-month-chart [data]="months()" [selected]="selectedMonth()" (selectMonth)="selectMonth($event)" />
-              </div>
-            </section>
+          <!-- El gráfico se carga y se pinta cuando llega a la pantalla -->
+          @defer (on viewport; prefetch on idle) {
+            @if (months().length) {
+              <section>
+                <h2>Últimos 6 meses</h2>
+                <div class="card card-pad chart-card">
+                  <app-month-chart [data]="months()" [avg]="avg()" [selected]="selectedMonth()" (selectMonth)="selectMonth($event)" />
+                </div>
+              </section>
+            }
+          } @placeholder {
+            <div class="skeleton" style="height:236px"></div>
           }
 
           @if (recent().length) {
-            <section style="order:5">
+            <section>
               <h2>Últimos movimientos</h2>
               <div class="list">
                 @for (t of recent(); track t.id) {
                   <a class="item" routerLink="/movimientos">
-                    <span class="avatar" [class.muted]="!t.category" [style.--c]="t.category?.color">{{ t.category?.emoji || '⏳' }}</span>
+                    @if (t.category) { <span class="avatar" [style.--c]="t.category.color">{{ t.category.emoji }}</span> }
+                    @else { <span class="avatar mono pending">{{ mono(t.counterparty || t.description) }}</span> }
                     <div class="item-main">
-                      <div class="item-title">{{ t.counterparty || t.description }}</div>
+                      <div class="item-title">{{ t.counterparty || t.description || 'Movimiento' }}</div>
                       <div class="item-sub">{{ day(t.booking_date) }} · {{ t.category?.name || 'Pendiente' }}</div>
                     </div>
-                    <span class="amount" [class.pos]="t.amount > 0">{{ t.amount | eur }}</span>
+                    <span class="amount" [class.pos]="t.amount > 0">{{ t.amount | eur:'sign' }}</span>
                   </a>
                 }
               </div>
@@ -103,21 +128,26 @@ type Period = 'mes' | 'anterior' | '3m' | 'año' | 'todo' | 'sel';
         </div>
 
         <section class="cats">
-          <h2>¿En qué se va el dinero?</h2>
+          <h2>En qué se va</h2>
           @if (!data()) {
             <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
           } @else if (data()!.por_categoria.length === 0) {
-            <div class="card empty"><div class="big">🌱</div><b>Sin gastos en este periodo</b>Conecta tu banco o importa un CSV.</div>
+            <div class="card empty">
+              <span class="readout">0,00 €</span>
+              <b>Sin gastos en este periodo</b>
+              <span>Conecta tu banco o importa un extracto.</span>
+              <a class="btn btn-sm" routerLink="/conexion">Ir a Bancos</a>
+            </div>
           } @else {
             <div class="list">
               @for (c of data()!.por_categoria; track c.category_name) {
-                <a class="item" [routerLink]="c.category_id ? '/movimientos' : '/pendientes'"
+                <a class="item cat" [routerLink]="c.category_id ? '/movimientos' : '/pendientes'"
                    [queryParams]="c.category_id ? { cat: c.category_id } : {}">
                   <span class="avatar" [style.--c]="c.color">{{ c.emoji }}</span>
                   <div class="item-main">
                     <div class="line"><span class="item-title">{{ c.category_name }}</span><span class="amount">{{ c.total | eur }}</span></div>
-                    <div class="bar"><span [style.width.%]="pct(c.total)" [style.--c]="c.color"></span></div>
-                    <div class="item-sub">{{ c.count }} mov. · {{ share(c.total) }}% del gasto</div>
+                    <div class="bar"><span [style.--v]="c.total / maxTotal()" [style.--c]="c.color"></span></div>
+                    <div class="item-sub hud">{{ c.count }} mov · {{ share(c.total) }} %</div>
                   </div>
                 </a>
               }
@@ -128,28 +158,32 @@ type Period = 'mes' | 'anterior' | '3m' | 'año' | 'todo' | 'sel';
     </div>
   `,
   styles: [`
-    /* Móvil: una columna; el orden lo marca 'order'. Escritorio ancho: dos columnas. */
-    .cols, .col-left { display:contents; }
-    .cats { order:3; display:flex; flex-direction:column; }
-    .hero { background:linear-gradient(140deg, #5b54f0, #312a9c); color:#fff; border:none; }
-    .hero-label { font-size:14px; opacity:.85; }
-    .hero-value { font-size:clamp(32px, 10.5vw, 46px); font-weight:800; letter-spacing:-.03em; margin:2px 0 14px; line-height:1.1; }
-    .hero-stats { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-    .hero-stats div { background:rgba(255,255,255,.14); border-radius:12px; padding:10px 12px; display:flex; flex-direction:column; min-width:0; }
-    .hero-stats span { font-size:12px; opacity:.85; }
-    .hero-stats b { font-size:clamp(15px, 4.4vw, 18px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .mix { display:flex; height:12px; gap:2px; padding:2px; margin-top:14px; border-radius:99px; overflow:hidden; background:rgba(255,255,255,.92); }
-    .mix span { min-width:3px; border-radius:2px; transition:flex-grow .4s var(--ease); }
-    .grow { flex:1; }
-    .line { display:flex; justify-content:space-between; gap:8px; margin-bottom:6px; }
-    .bar > span { transition:width .45s var(--ease); }
-    .h2-note { text-transform:none; letter-spacing:0; font-weight:500; }
-    h2 { margin-top:10px; }
+    .cols, .col-left { display:flex; flex-direction:column; gap:16px; }
+    .cap { text-transform:capitalize; }
+    .hero { padding:18px 18px 16px; display:grid; gap:12px; }
+    .hero-n { font-size:var(--fs-hero-n); margin:2px 0 4px; }
+    .ruler { position:relative; height:10px; background:var(--surface-2); }
+    .ruler > span { position:absolute; inset:0; transform-origin:left; transform:scaleX(var(--v,0)); transition:transform var(--dur-reveal) var(--ease-out); }
+    .ruler .proj { background:repeating-linear-gradient(90deg, color-mix(in srgb, var(--accent) 40%, transparent) 0 2px, transparent 2px 5px); }
+    .ruler .fill { background:var(--accent); }
+    .ruler .tick { inset:-4px auto -4px 0; width:1px; transform:none; background:var(--text); }
+    .ruler-legend { display:flex; flex-wrap:wrap; gap:4px 14px; }
+    .verdict { font-size:15px; }
+    .stats { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:4px 0 0; }
+    .stats div { border-top:1px solid var(--line); padding-top:10px; min-width:0; }
+    .stats dd { margin:4px 0 0; font-size:clamp(17px, 5vw, 21px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .mix { display:flex; height:6px; gap:2px; }
+    .mix span { min-width:3px; }
+    .pend { align-items:center; }
+    .pend-n { font-size:28px; line-height:1; color:var(--accent-text); }
+    .chart-card { padding:16px 14px 12px; }
+    .line { display:flex; justify-content:space-between; gap:8px; margin-bottom:7px; }
+    .cat .item-sub { margin-top:6px; font-size:10.5px; }
+    h2 { margin-top:6px; }
+    section { display:flex; flex-direction:column; gap:12px; }
     @media (min-width:1100px) {
-      .cols { display:grid; grid-template-columns:minmax(0, 1.05fr) minmax(0, 1fr); gap:24px; align-items:start; }
-      .col-left { display:flex; flex-direction:column; gap:14px; }
-      .cats { order:0; }
-      .cats h2:first-child { margin-top:0; }
+      .cols { display:grid; grid-template-columns:minmax(0, 1.05fr) minmax(0, 1fr); gap:28px; align-items:start; }
+      .cats { position:sticky; top:24px; }
     }
   `],
 })
@@ -162,6 +196,10 @@ export class DashboardPage {
   recent = signal<Transaction[]>(this.store.cached('recent') ?? []);
   months = signal<MonthTotal[]>(this.store.cached('mensual') ?? []);
   consents = signal<Consent[]>(this.store.cached('consents-all') ?? []);
+  today = longDate();
+  day = dayLabel;
+  mono = monogram;
+  private shownKey = '';
 
   /** Permisos de banco (PSD2) que caducan en 10 días o menos, o ya caducados. */
   expiring = computed(() =>
@@ -170,8 +208,6 @@ export class DashboardPage {
       .map((c) => ({ ...c, days: Math.ceil((new Date(c.caduca!).getTime() - Date.now()) / 86400000) }))
       .filter((c) => c.days <= 10),
   );
-  day = dayLabel;
-  private shownKey = '';
 
   periods: { id: Period; label: string }[] = [
     { id: 'mes', label: 'Este mes' },
@@ -182,8 +218,13 @@ export class DashboardPage {
   ];
 
   periodLabel = computed(() => {
-    if (this.period() === 'sel' && this.selectedMonth()) return monthName(this.selectedMonth()!);
-    return this.periods.find((p) => p.id === this.period())?.label.toLowerCase() ?? '';
+    const now = new Date();
+    switch (this.period()) {
+      case 'sel': return this.selectedMonth() ? monthName(this.selectedMonth()!) : '';
+      case 'mes': return monthName(isoDate(now));
+      case 'anterior': return monthName(isoDate(new Date(now.getFullYear(), now.getMonth() - 1, 1)));
+      default: return this.periods.find((p) => p.id === this.period())?.label.toLowerCase() ?? '';
+    }
   });
 
   maxTotal = computed(() => Math.max(1, ...(this.data()?.por_categoria.map((c) => c.total) ?? [])));
@@ -194,7 +235,33 @@ export class DashboardPage {
     return full.length ? full.reduce((s, m) => s + m.gastos, 0) / full.length : 0;
   });
 
+  /** Ritmo del mes en curso: lo gastado, la previsión a fin de mes y la comparación con lo que
+   *  sueles llevar gastado a estas alturas (media × día / días del mes). */
+  pace = computed(() => {
+    const d = this.data();
+    if (this.period() !== 'mes' || !d) return null;
+    const now = new Date();
+    const day = now.getDate();
+    const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const avg = this.avg();
+    const spent = d.total_gastos;
+    const proj = (spent / day) * days;
+    const expected = (avg * day) / days;
+    const scale = Math.max(proj, avg, 1) * 1.06;
+    let verdict = 'Aún no hay meses completos con los que comparar.';
+    if (expected > 0) {
+      const diff = Math.round(((spent - expected) / expected) * 100);
+      verdict = Math.abs(diff) <= 3
+        ? 'Vas en línea con lo que sueles gastar a estas alturas.'
+        : `Vas un ${Math.abs(diff)} % ${diff < 0 ? 'por debajo' : 'por encima'} de lo que sueles llevar gastado a día ${day}.`;
+    }
+    return { day, days, avg, proj, verdict, fill: spent / scale, projPos: proj / scale, avgPos: avg / scale };
+  });
+
   constructor() {
+    // Lo último conocido (también de la sesión anterior) se pinta al instante.
+    const [desde, hasta] = this.range();
+    this.data.set(this.store.cached<Dashboard>(`dash:${desde}:${hasta}`) ?? null);
     // Carga inicial y cada vez que se pide refrescar (deslizar hacia abajo / botón).
     effect(() => {
       this.store.refreshTick();
@@ -234,20 +301,21 @@ export class DashboardPage {
   load() {
     const [desde, hasta] = this.range();
     const key = `dash:${desde}:${hasta}`;
-    // Lo último conocido se pinta al instante; los datos frescos llegan detrás.
     const cached = this.store.cached<Dashboard>(key);
     if (cached) this.data.set(cached);
-    else if (key !== this.shownKey) this.data.set(null);
+    else if (key !== this.shownKey && this.shownKey) this.data.set(null);
     this.shownKey = key;
-    this.api.dashboard(desde, hasta).subscribe((d) => this.data.set(this.store.remember(key, d)));
+    this.api.dashboard(desde, hasta).subscribe((d) => {
+      if (key === this.shownKey) this.data.set(this.store.remember(key, d));
+    });
     this.api.transactions({ limit: '5' }).subscribe((t) => this.recent.set(this.store.remember('recent', t)));
     this.api.mensual(6).subscribe((m) => this.months.set(this.store.remember('mensual', m)));
     this.api.consents().subscribe({ next: (c) => this.consents.set(this.store.remember('consents-all', c)), error: () => {} });
   }
 
-  pct(total: number) { return (total / this.maxTotal()) * 100; }
   share(total: number) {
     const g = this.data()?.total_gastos || 0;
     return g ? Math.round((total / g) * 100) : 0;
   }
+  pad(n: number) { return String(n).padStart(2, '0'); }
 }

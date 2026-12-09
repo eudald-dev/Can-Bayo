@@ -1,50 +1,104 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { ApplicationRef, Injectable, inject, signal } from '@angular/core';
 import { ApiService } from './api.service';
 import { Category } from './models';
 
 export type Theme = 'auto' | 'light' | 'dark';
+export interface ToastAction { label: string; run: () => void; }
+
+/** Colores de la barra del sistema (theme-color): grafito y papel de la marca. */
+export const THEME_COLOR = { dark: '#0f100d', light: '#eeefe9' } as const;
+
+/** Claves de la caché que se guardan en el dispositivo para pintar al instante al abrir la app.
+ *  Solo datos pequeños; las listas largas de Movimientos se quedan en memoria. */
+const PERSIST = /^(dash:|recent$|mensual$|pend$|consents|accounts$|cats$)/;
+const STORAGE_KEY = 'swr:v1';
 
 /** Estado compartido: categorías, pendientes, caché de pantallas, avisos y tema. */
 @Injectable({ providedIn: 'root' })
 export class StoreService {
   private api = inject(ApiService);
+  private appRef = inject(ApplicationRef);
 
-  categories = signal<Category[]>([]);
-  pendingCount = signal(0);
+  private cache = new Map<string, unknown>(readPersisted());
+  categories = signal<Category[]>(this.cached<Category[]>('cats') ?? []);
+  pendingCount = signal(this.cached<unknown[]>('pend')?.length ?? 0);
   toastMsg = signal('');
+  toastAction = signal<ToastAction | null>(null);
   /** Sube cuando el usuario pide refrescar (deslizar hacia abajo o botón). */
   refreshTick = signal(0);
   refreshing = signal(false);
+  /** Última sincronización correcta con el banco (para la lectura de la barra superior). */
+  lastSync = signal<number | null>(readNumber('lastSync'));
   theme = signal<Theme>(readTheme());
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
-  private cache = new Map<string, unknown>();
+  private persistTimer: ReturnType<typeof setTimeout> | undefined;
+  private categoriesFresh = false;
   private ebConfigured: boolean | null = null;
+  private hapticLabel: HTMLLabelElement | null = null;
 
   // ---- Caché "stale-while-revalidate": se pinta lo último conocido al instante
-  //      y se actualiza en segundo plano. ----
+  //      y se actualiza en segundo plano. Lo pequeño sobrevive a cerrar la app. ----
   cached<T>(key: string): T | undefined {
     return this.cache.get(key) as T | undefined;
   }
   remember<T>(key: string, value: T): T {
     this.cache.set(key, value);
+    if (PERSIST.test(key)) this.schedulePersist();
     return value;
   }
   /** Tras un cambio (asignar, importar, sincronizar) los datos guardados ya no valen. */
   invalidate() {
+    const cats = this.cache.get('cats');
     this.cache.clear();
+    if (cats) this.cache.set('cats', cats);
+    this.schedulePersist();
+  }
+  /** Al cerrar sesión no queda nada del usuario en el dispositivo. */
+  forget() {
+    this.cache.clear();
+    try { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem('lastSync'); } catch { /* modo privado */ }
+  }
+  /** Se escribe agrupado y cuando el navegador está libre: nunca durante un gesto. */
+  private schedulePersist() {
+    clearTimeout(this.persistTimer);
+    this.persistTimer = setTimeout(() => {
+      const write = () => {
+        const out: Record<string, unknown> = {};
+        for (const [k, v] of this.cache) if (PERSIST.test(k)) out[k] = v;
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(out)); } catch { /* lleno o privado */ }
+      };
+      const ric = (window as Window & { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback;
+      if (ric) ric(write); else write();
+    }, 400);
   }
 
   loadCategories(force = false) {
-    if (this.categories().length && !force) return;
-    this.api.categories().subscribe({ next: (c) => this.categories.set(c), error: () => {} });
+    if (this.categoriesFresh && !force) return;
+    this.categoriesFresh = true;
+    this.api.categories().subscribe({
+      next: (c) => this.categories.set(this.remember('cats', c)),
+      error: () => { this.categoriesFresh = false; },
+    });
   }
 
   refreshPending() {
-    this.api.pendientes().subscribe({ next: (t) => this.pendingCount.set(t.length), error: () => {} });
+    this.api.pendientes().subscribe({
+      next: (t) => { this.remember('pend', t); this.pendingCount.set(t.length); },
+      error: () => {},
+    });
   }
 
   category(id: number | null | undefined): Category | undefined {
     return id == null ? undefined : this.categories().find((c) => c.id === id);
+  }
+
+  /** Las categorías más usadas de un tipo: atajos de un toque en Pendientes. */
+  topCategories(kind: 'gasto' | 'ingreso', n = 3): Category[] {
+    return this.categories()
+      .filter((c) => c.kind === kind)
+      // Sin uso todavía, manda el orden de alta (las por defecto van de más a menos habituales).
+      .sort((a, b) => (b.uso ?? 0) - (a.uso ?? 0) || a.id - b.id)
+      .slice(0, n);
   }
 
   /** Refresco completo: sincroniza el banco (si está conectado) y recarga la pantalla. */
@@ -62,8 +116,16 @@ export class StoreService {
     return new Promise((resolve) => {
       const sync = () =>
         this.api.ebSync().subscribe({
-          next: (r) => { finish(r.nuevos ? `${r.nuevos} movimiento(s) nuevo(s)` : 'Todo al día'); resolve(); },
-          error: () => { finish(); resolve(); },
+          next: (r) => {
+            const err = r.errores?.[0]?.error;
+            if (!err) this.markSynced();
+            const msg = r.nuevos
+              ? `${r.nuevos} movimiento${r.nuevos === 1 ? '' : 's'} nuevo${r.nuevos === 1 ? '' : 's'}`
+              : err ? (err.startsWith('El banco limita') ? err : 'No se pudo sincronizar con el banco') : 'Todo al día';
+            finish(msg);
+            resolve();
+          },
+          error: () => { finish('No se pudo sincronizar'); resolve(); },
         });
       if (this.ebConfigured === null) {
         this.api.ebStatus().subscribe({
@@ -79,21 +141,79 @@ export class StoreService {
     });
   }
 
-  toast(msg: string) {
-    this.toastMsg.set(msg);
-    clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => this.toastMsg.set(''), 2600);
+  private markSynced() {
+    const now = Date.now();
+    this.lastSync.set(now);
+    try { localStorage.setItem('lastSync', String(now)); } catch { /* modo privado */ }
   }
 
-  /** Vibración corta de confirmación (Android; en iOS no hace nada). */
+  /** Aviso breve. Con acción (p. ej. «Deshacer») dura más para dar tiempo a pulsarla. */
+  toast(msg: string, action?: ToastAction) {
+    this.toastMsg.set(msg);
+    this.toastAction.set(action ?? null);
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => this.dismissToast(), action ? 5000 : 2600);
+  }
+  dismissToast() {
+    clearTimeout(this.toastTimer);
+    this.toastMsg.set('');
+    this.toastAction.set(null);
+  }
+
+  /** Toque háptico de confirmación. Android: vibrate. iOS 18+: no tiene vibrate, pero
+   *  pulsar un <input switch> da un toque del motor háptico; se hace con uno invisible. */
   haptic() {
-    try { navigator.vibrate?.(10); } catch { /* sin soporte */ }
+    try {
+      if ('vibrate' in navigator && /android/i.test(navigator.userAgent)) { navigator.vibrate(8); return; }
+      if (!/iphone|ipad/i.test(navigator.userAgent)) return;
+      if (!this.hapticLabel) {
+        const label = document.createElement('label');
+        label.setAttribute('aria-hidden', 'true');
+        label.style.display = 'none';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.setAttribute('switch', '');
+        label.appendChild(input);
+        document.body.appendChild(label);
+        this.hapticLabel = label;
+      }
+      this.hapticLabel.click();
+    } catch { /* sin soporte */ }
+  }
+
+  /** Cambia una lista con View Transitions: las filas que quedan se deslizan a su sitio
+   *  y la que sale se va hacia la derecha. Sin soporte o con menos movimiento, al instante. */
+  listChange(change: () => void) {
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } };
+    if (!doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) { change(); return; }
+    const root = document.documentElement;
+    root.classList.add('vt-list');
+    const vt = doc.startViewTransition(() => { change(); this.appRef.tick(); });
+    vt.finished.finally(() => root.classList.remove('vt-list'));
   }
 
   setTheme(t: Theme) {
     this.theme.set(t);
     applyTheme(t);
     try { localStorage.setItem('theme', t); } catch { /* modo privado */ }
+  }
+}
+
+function readPersisted(): [string, unknown][] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? Object.entries(JSON.parse(raw) as Record<string, unknown>) : [];
+  } catch {
+    return [];
+  }
+}
+
+function readNumber(key: string): number | null {
+  try {
+    const v = Number(localStorage.getItem(key));
+    return v > 0 ? v : null;
+  } catch {
+    return null;
   }
 }
 
@@ -112,44 +232,76 @@ export function applyTheme(t: Theme) {
   if (t === 'auto') delete root.dataset['theme'];
   else root.dataset['theme'] = t;
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
-    const media = m.getAttribute('media') || '';
-    const isDarkMeta = media.includes('dark');
-    const color = t === 'auto' ? (isDarkMeta ? '#0c0d12' : '#f4f5f9') : t === 'dark' ? '#0c0d12' : '#f4f5f9';
-    m.setAttribute('content', color);
+    const isDarkMeta = (m.getAttribute('media') || '').includes('dark');
+    const mode = t === 'auto' ? (isDarkMeta ? 'dark' : 'light') : t;
+    m.setAttribute('content', THEME_COLOR[mode]);
   });
 }
 
-/** Fecha local en formato YYYY-MM-DD (toISOString usa UTC y puede cambiar el día). */
+// ---------------------------------------------------------------------------
+// Fechas (todas en hora local: toISOString usa UTC y puede cambiar el día)
+// ---------------------------------------------------------------------------
+const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const MONTHS_LONG = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
+  'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+
+/** Fecha local en formato YYYY-MM-DD. */
 export function isoDate(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-/** "Hoy", "Ayer" o "lun, 24 nov". */
+function parseIso(iso: string): Date {
+  const [yy, mm, dd] = iso.split('-').map(Number);
+  return new Date(yy, mm - 1, dd);
+}
+
+/** "enero" o "ene" a partir de "YYYY-MM". */
+export function monthName(mes: string, long = true): string {
+  const m = Number(mes.slice(5, 7)) - 1;
+  return (long ? MONTHS_LONG : MONTHS)[m] ?? mes;
+}
+
+/** "Hoy", "Ayer" o "Lun 24 nov" (con año si no es el actual). */
 export function dayLabel(iso: string | null): string {
   if (!iso) return 'Sin fecha';
-  const today = isoDate(new Date());
+  const now = new Date();
   const y = new Date();
   y.setDate(y.getDate() - 1);
-  if (iso === today) return 'Hoy';
+  if (iso === isoDate(now)) return 'Hoy';
   if (iso === isoDate(y)) return 'Ayer';
-  const [yy, mm, dd] = iso.split('-').map(Number);
-  const d = new Date(yy, mm - 1, dd);
-  const sameYear = yy === new Date().getFullYear();
-  const s = new Intl.DateTimeFormat('es-ES', {
-    weekday: 'short', day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }),
-  }).format(d);
-  return s.charAt(0).toUpperCase() + s.slice(1); // "Lun, 7 dic" (el mes, en minúscula)
+  const d = parseIso(iso);
+  const wd = WEEKDAYS[d.getDay()].slice(0, 3);
+  const s = `${wd} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return (s.charAt(0).toUpperCase() + s.slice(1)) + (d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`);
+}
+
+/** "martes 9 de diciembre" (formato de la marca). */
+export function longDate(d: Date | string = new Date()): string {
+  const date = typeof d === 'string' ? parseIso(d) : d;
+  return `${WEEKDAYS[date.getDay()]} ${date.getDate()} de ${MONTHS_LONG[date.getMonth()]}`;
 }
 
 /** "hace 5 min", "hace 3 h", "hace 2 días". */
-export function timeAgo(iso: string | null): string {
-  if (!iso) return 'sin sincronizar';
-  // El backend guarda UTC; si la fecha llega sin zona horaria, la tratamos como UTC.
-  const withTz = /[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z';
-  const diff = (Date.now() - new Date(withTz).getTime()) / 1000;
+export function timeAgo(iso: string | number | null): string {
+  if (iso == null) return 'sin sincronizar';
+  let t: number;
+  if (typeof iso === 'number') t = iso;
+  else {
+    // El backend guarda UTC; si la fecha llega sin zona horaria, la tratamos como UTC.
+    t = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z').getTime();
+  }
+  const diff = (Date.now() - t) / 1000;
   if (diff < 60) return 'ahora mismo';
   if (diff < 3600) return `hace ${Math.floor(diff / 60)} min`;
   if (diff < 86400) return `hace ${Math.floor(diff / 3600)} h`;
-  return `hace ${Math.floor(diff / 86400)} días`;
+  const days = Math.floor(diff / 86400);
+  return `hace ${days} día${days === 1 ? '' : 's'}`;
+}
+
+/** Iniciales para el monograma de un comercio sin categoría ("Mercadona" → "M"). */
+export function monogram(name: string): string {
+  const w = (name || '?').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/);
+  return ((w[0]?.[0] ?? '?') + (w[1]?.[0] ?? '')).toUpperCase();
 }

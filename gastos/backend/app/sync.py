@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
@@ -25,16 +26,27 @@ log = logging.getLogger("gastos.sync")
 _last_sync = 0.0
 
 
-def sync_all(session: Session) -> dict:
+def sync_all(session: Session, min_minutes: float = 0) -> dict:
+    """Trae lo nuevo de cada cuenta. Con min_minutes, se salta las que se sincronizaron hace
+    menos de ese tiempo (los bancos limitan las consultas a unas 4 al día)."""
     total_new = 0
     errors = []
+    skipped = 0
+    now = datetime.now(timezone.utc)
     # Solo las cuentas que vienen de Enable Banking (no CSV, demo ni GoCardless).
     for acc in eb.enable_banking_accounts(session):
+        last = acc.last_synced_at
+        if last is not None and last.tzinfo is None:
+            last = last.replace(tzinfo=timezone.utc)
+        if min_minutes and last and now - last < timedelta(minutes=min_minutes):
+            skipped += 1
+            continue
         try:
             total_new += eb.sync_account(session, acc)
         except eb.EnableBankingError as e:
+            session.rollback()
             errors.append({"account": acc.id, "error": str(e)})
-    return {"nuevos": total_new, "errores": errors}
+    return {"nuevos": total_new, "errores": errors, "omitidas": skipped}
 
 
 def run_due_tasks(now: float | None = None) -> dict:

@@ -8,35 +8,35 @@ queda son pasos que solo puedes hacer tú (tu PC, tu cuenta de Enable Banking, t
 
 ## Fase 1 — Tenerlo funcionando en tu PC (un solo comando)
 
-- [ ] Tener instalados **Python 3.10+** (python.org, marca *Add to PATH*) y **Node.js LTS** (nodejs.org).
-- [ ] Traer lo último: `git pull` en la rama `claude/expense-tracking-app-27bjma`.
-- [ ] En VS Code: **Archivo → Abrir carpeta…** → la carpeta `Can-Bayo` (la raíz del repo).
+- [x] Tener instalados **Python 3.10+** (python.org, marca *Add to PATH*) y **Node.js LTS** (nodejs.org).
+- [x] Traer lo último: `git pull` en la rama `claude/expense-tracking-app-27bjma`.
+- [x] En VS Code: **Archivo → Abrir carpeta…** → la carpeta `Can-Bayo` (la raíz del repo).
       Acepta instalar las extensiones recomendadas (Python, Angular, Claude Code).
-- [ ] Pulsar **`Ctrl+Shift+B`** (tarea *Mis Gastos: arrancar*).
+- [x] Pulsar **`Ctrl+Shift+B`** (tarea *Mis Gastos: arrancar*).
       O en una terminal, desde la raíz: `python gastos/arrancar.py`.
       La primera vez instala todo (≈1–2 min), crea `gastos/backend/.env` con una clave de
       sesión segura y abre <http://localhost:4200>. `Ctrl+C` en esa terminal lo para.
-- [ ] Comprobar los tests: `Ctrl+Shift+P` → *Run Task* → **Mis Gastos: tests** → todos en verde.
+- [x] Comprobar los tests: `Ctrl+Shift+P` → *Run Task* → **Mis Gastos: tests** → todos en verde.
 
 ## Fase 2 — Seguridad (antes de meter datos reales)
 
 - [ ] En `gastos/backend/.env`, poner una contraseña para entrar: `APP_PASSWORD=una-contraseña-larga`
       (la clave de sesión `JWT_SECRET` ya la generó el arranque).
 - [ ] Parar (`Ctrl+C`) y volver a arrancar (`Ctrl+Shift+B`): la app pide la contraseña.
-- [ ] Comprobar que **`.env` y el `.pem` NO salen** en `git status` (están en `.gitignore`).
+- [x] Comprobar que **`.env` y el `.pem` NO salen** en `git status` (están en `.gitignore`).
 - [ ] Guardar una copia del `.pem` en un sitio seguro (gestor de contraseñas, USB…):
       Enable Banking **no permite volver a descargarlo**.
 
 ## Fase 3 — Probar la conexión bancaria en Sandbox (bancos de prueba)
 
-- [ ] Copiar el `.pem` de tu aplicación Sandbox a `gastos/backend/enablebanking_private.pem`.
-- [ ] En el `.env`:
+- [x] Copiar el `.pem` de tu aplicación Sandbox a `gastos/backend/enablebanking_private.pem`.
+- [x] En el `.env`:
   ```
   ENABLE_APPLICATION_ID=bf2aeec4-4657-4fc8-be56-eec32d3bedf2
   ENABLE_PRIVATE_KEY_PATH=./enablebanking_private.pem
   ENABLE_REDIRECT_URL=http://localhost:4200/conexion/callback
   ```
-- [ ] Reiniciar (`Ctrl+C` y `Ctrl+Shift+B`) → <http://localhost:8000/api/health> dice `"enable_banking_configurado": true`.
+- [x] Reiniciar (`Ctrl+C` y `Ctrl+Shift+B`) → <http://localhost:8000/api/health> dice `"enable_banking_configurado": true`.
       (El arranque avisa si falta el Application ID o no encuentra el `.pem`.)
 - [ ] En la app: **Bancos** → "Todos los países" → **Mock ASPSP** → autorizar → vuelve con
       "¡Banco conectado!" y aparecen cuentas y movimientos de prueba.
@@ -47,35 +47,62 @@ queda son pasos que solo puedes hacer tú (tu PC, tu cuenta de Enable Banking, t
 
 ## Fase 4 — Empezar limpio (borrar los datos de prueba)
 
-- [ ] Parar el backend y **borrar `gastos/backend/gastos.db`** (contiene los datos de ejemplo
-      de `seed_demo.py`, los CSV de prueba y las cuentas del Sandbox). Al arrancar se crea
-      vacía, con las categorías por defecto.
+- [x] ✅ Base de datos limpia (9 dic 2026): sin movimientos, con las categorías por defecto.
+      Los tests ya no tocan `gastos.db` (usan una base temporal).
 - [ ] No volver a ejecutar `seed_demo.py` en la base de datos real.
 
 ## Fase 5 — Conectar tus bancos de verdad (Sabadell y Revolut)
 
-- [ ] En el Control Panel de Enable Banking (<https://enablebanking.com/cp/applications>)
-      crear una **segunda aplicación en *Production*** (la Sandbox no ve bancos reales).
-      Para uso personal queda en modo restringido: solo podrás leer **las cuentas que
-      vincules tú** en el panel.
-- [ ] Rellenar lo que pida su formulario. Para Production es posible que exija:
-      redirect en **HTTPS**, email y URLs de privacidad/términos. Si exige HTTPS, haz antes la
-      **Fase 7** (acceso desde el móvil) y usa esa dirección.
-- [ ] Guardar el nuevo `.pem` (y su copia de seguridad) y apuntar el nuevo **Application ID**.
-- [ ] Vincular en el panel tus cuentas de **Sabadell** y **Revolut** (según te indique el panel).
-- [ ] Cambiar en el `.env` `ENABLE_APPLICATION_ID`, `ENABLE_PRIVATE_KEY_PATH` y
-      `ENABLE_REDIRECT_URL` por los de la aplicación de Production. Reiniciar el backend.
-- [ ] En la app: **Bancos** → "España" → **Banco Sabadell** → login + 2FA en tu banco → vuelve conectado.
-- [ ] Repetir con **Revolut**.
+⚠️ **No importes el CSV de Revolut antes de conectar el banco.** La primera descarga trae todo
+el historial que da el banco (normalmente un año o más) y el CSV se duplicaría con ella.
+
+**A. Crear la aplicación de producción** (una vez)
+- [ ] <https://enablebanking.com/cp/applications> → **Register new application** →
+      entorno **Production**.
+- [ ] Nombre (p. ej. «Mis Gastos personal») y **redirect URL**: `http://localhost:4200/conexion/callback`.
+      Si el formulario la rechaza por no ser HTTPS, haz antes la **Fase 7 · Opción B**
+      (Tailscale da una dirección HTTPS) y usa esa.
+- [ ] Email y URLs de privacidad/términos: en modo restringido **no se revisan**; pon tu email
+      y, si las pide obligatorias, cualquier URL tuya.
+- [ ] Al crearla, el navegador **descarga una clave `.pem`**: renómbrala a
+      `enablebanking_production.pem`, cópiala a `gastos/backend/` y guarda **otra copia en un
+      sitio seguro** (no se puede volver a descargar). Apunta el **Application ID**.
+
+**B. Vincular tus cuentas** (activa la aplicación en modo restringido, gratis para uso personal)
+- [ ] En la aplicación nueva → **Activate by linking accounts** → elige **Banco Sabadell** →
+      entra en tu banco con tu usuario y 2FA → acepta.
+- [ ] Repite **Link accounts** con **Revolut**. Vincula **todas** las cuentas que quieras ver:
+      las que no estén vinculadas el banco las devuelve vacías.
+- [ ] La aplicación debe quedar **Active (Restricted)**. Esto solo da permiso: la app todavía
+      tiene que pedir su propia autorización (paso D).
+
+**C. Apuntar la app a producción**
+- [ ] En `gastos/backend/.env`:
+  ```
+  ENABLE_APPLICATION_ID=<el Application ID nuevo>
+  ENABLE_PRIVATE_KEY_PATH=./enablebanking_production.pem
+  ENABLE_REDIRECT_URL=<la misma redirect URL del paso A>
+  ```
+- [ ] Parar (`Ctrl+C`) y arrancar (`Ctrl+Shift+B`). La terminal avisa si falta algo.
+
+**D. Conectar desde la app** (⏱️ ten un rato: el banco da todo el historial solo ~1 hora tras autorizar)
+- [ ] **Bancos** → «España» → **Banco Sabadell** → login + 2FA → vuelve a «Banco conectado».
+      La primera descarga pide **todo el historial** que dé el banco (hasta 2 años); puede tardar
+      un poco.
+- [ ] Repetir con **Revolut** (si no sale en «España», búscalo en «Todos los países»).
 - [ ] Revisar en **Bancos → Permisos** la fecha de caducidad (máx. ~90 días, es ley PSD2).
+- [ ] Ojo con los límites del banco: **unas 4 consultas al día** sin ti delante. La app
+      sincroniza sola cada 8 h y, al deslizar para actualizar, no repite la consulta si se hizo
+      hace menos de 30 min.
 
-## Fase 6 — Histórico antiguo con CSV (opcional)
+## Fase 6 — Histórico antiguo con CSV (solo si el banco dio poco)
 
-La conexión bancaria trae **los últimos 90 días**. Para meses anteriores:
+Mira en **Movimientos** desde qué fecha llegan los datos de cada banco. Solo si quieres meses
+**anteriores** a esa fecha:
 
-- [ ] Descargar de Sabadell y Revolut el extracto **solo de las fechas anteriores** a lo que ya
-      trajo la conexión. ⚠️ Si importas un CSV que se solapa con lo descargado por el banco,
-      **los movimientos se duplicarán** (no se reconocen como el mismo movimiento).
+- [ ] Descargar el extracto **solo de las fechas anteriores** a lo que ya trajo la conexión.
+      ⚠️ Si se solapa, **los movimientos se duplicarán** (el CSV y el banco no comparten
+      identificadores).
 - [ ] **Importar CSV** → elegir cuenta → subir el archivo.
 - [ ] Repasar **Pendientes** y clasificarlos (la app aprende y los parecidos se clasifican solos).
 

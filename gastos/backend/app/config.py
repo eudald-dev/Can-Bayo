@@ -34,7 +34,9 @@ class Settings(BaseSettings):
     token_days: int = 30
 
     # Tareas automáticas dentro del backend (sin cron)
-    auto_sync_hours: float = 4  # cada cuántas horas sincroniza el banco (0 = nunca)
+    # Cada cuántas horas sincroniza el banco (0 = nunca). 8 h = 3 al día: muchos bancos solo
+    # permiten unas 4 consultas diarias sin el usuario delante.
+    auto_sync_hours: float = 8
     backup_dir: str = "./backups"  # copias diarias de la base de datos (solo SQLite)
     backup_keep: int = 30  # cuántas copias se guardan
     background_tasks: bool = True  # False para desactivar sincronización y copias automáticas

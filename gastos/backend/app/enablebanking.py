@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import time
 import uuid
+from urllib.parse import quote
 from datetime import date, datetime, timedelta, timezone
 
 import httpx
@@ -75,7 +76,11 @@ class EnableBankingClient:
         return {"Authorization": f"Bearer {self._jwt()}", "Content-Type": "application/json"}
 
     def _get(self, path: str) -> dict:
-        r = httpx.get(f"{settings.enable_base_url}{path}", headers=self._headers(), timeout=60)
+        r = httpx.get(f"{settings.enable_base_url}{path}", headers=self._headers(), timeout=90)
+        if r.status_code == 429 or (r.status_code >= 400 and "RATE_LIMIT" in r.text):
+            # Muchos bancos (PSD2) solo dejan ~4 consultas al día sin el usuario delante.
+            raise EnableBankingError(
+                "El banco limita las consultas (unas 4 al día). Los datos se actualizarán solos en unas horas.")
         if r.status_code >= 400:
             raise EnableBankingError(f"GET {path} -> {r.status_code}: {r.text}")
         return r.json()
@@ -138,10 +143,16 @@ class EnableBankingClient:
     def get_account_balances(self, account_uid: str) -> dict:
         return self._get(f"/accounts/{account_uid}/balances")
 
-    def get_transactions(self, account_uid: str, date_from: date, continuation_key: str | None = None) -> dict:
+    def get_transactions(self, account_uid: str, date_from: date, continuation_key: str | None = None,
+                         strategy: str | None = None) -> dict:
+        """strategy="longest": Enable Banking busca el periodo más largo que da el banco (date_from
+        es solo el límite inferior). Recomendado en la primera descarga: justo después de autorizar
+        muchos bancos dan uno o más años, y pasada ~1 hora solo los últimos 90 días."""
         path = f"/accounts/{account_uid}/transactions?date_from={date_from.isoformat()}"
+        if strategy:
+            path += f"&strategy={strategy}"
         if continuation_key:
-            path += f"&continuation_key={continuation_key}"
+            path += f"&continuation_key={quote(continuation_key, safe='')}"
         return self._get(path)
 
 
@@ -225,13 +236,26 @@ def _pick_balance(balances: list[dict]) -> float | None:
     return _num((chosen.get("balance_amount") or {}).get("amount"))
 
 
-def upsert_transactions(session: Session, account: db.Account, raw_txns: list[dict]) -> int:
+def upsert_transactions(session: Session, account: db.Account, raw_txns: list[dict],
+                        seen: set[str] | None = None) -> int:
+    """Guarda los movimientos nuevos. `seen` acumula los ids de toda la sincronización:
+    sirve para no meter dos veces el mismo dentro de una descarga (Enable Banking no garantiza
+    ids únicos) y para saber qué cargos «en curso» ya no existen."""
+    seen = seen if seen is not None else set()
     added = 0
     for raw in raw_txns:
         m = _map_transaction(raw)
-        if session.query(db.Transaction).filter_by(
-            account_id=account.id, external_id=m["external_id"]
-        ).first():
+        ext = m["external_id"]
+        if ext in seen:
+            # Sin id del banco, dos movimientos idénticos el mismo día son reales: se numeran.
+            if raw.get("entry_reference") or raw.get("transaction_id"):
+                continue
+            n = 2
+            while f"{ext}#{n}" in seen:
+                n += 1
+            ext = m["external_id"] = f"{ext}#{n}"
+        seen.add(ext)
+        if session.query(db.Transaction.id).filter_by(account_id=account.id, external_id=ext).first():
             continue
         category_id = cat.classify(session, m["description"], m["counterparty"])
         session.add(
@@ -247,16 +271,33 @@ def upsert_transactions(session: Session, account: db.Account, raw_txns: list[di
     return added
 
 
-def sync_account(session: Session, account: db.Account, days: int = 90) -> int:
-    date_from = (datetime.now(timezone.utc) - timedelta(days=days)).date()
+FIRST_SYNC_DAYS = 730  # primera descarga: hasta 2 años (lo que dé el banco)
+OVERLAP_DAYS = 10      # las siguientes repasan unos días atrás (cargos que pasan de «en curso» a firmes)
+
+
+def sync_account(session: Session, account: db.Account) -> int:
+    today = datetime.now(timezone.utc).date()
+    first = account.last_synced_at is None
+    if first:
+        date_from, strategy = today - timedelta(days=FIRST_SYNC_DAYS), "longest"
+    else:
+        last = account.last_synced_at.date()
+        date_from, strategy = min(last, today) - timedelta(days=OVERLAP_DAYS), None
     new = 0
+    seen: set[str] = set()
     continuation = None
-    for _ in range(20):  # como mucho 20 páginas
-        data = client.get_transactions(account.id, date_from, continuation)
-        new += upsert_transactions(session, account, data.get("transactions", []))
+    complete = False
+    # Con "longest" Enable Banking puede devolver páginas vacías con continuation_key: hay que seguir.
+    for _ in range(200):
+        data = client.get_transactions(account.id, date_from, continuation, strategy)
+        new += upsert_transactions(session, account, data.get("transactions", []), seen)
         continuation = data.get("continuation_key")
         if not continuation:
+            complete = True
             break
+
+    if complete:
+        _drop_vanished_pending(session, account, date_from, seen)
 
     try:
         balances = client.get_account_balances(account.id).get("balances", [])
@@ -269,6 +310,21 @@ def sync_account(session: Session, account: db.Account, days: int = 90) -> int:
     account.last_synced_at = datetime.now(timezone.utc)
     session.commit()
     return new
+
+
+def _drop_vanished_pending(session: Session, account: db.Account, date_from: date, seen: set[str]) -> None:
+    """Un cargo «en curso» (p. ej. una compra con tarjeta) cambia de id cuando el banco lo
+    confirma: el viejo ya no aparece en la descarga y se borra para no contarlo dos veces."""
+    stale = (
+        session.query(db.Transaction)
+        .filter(db.Transaction.account_id == account.id, db.Transaction.bank_status == "pending",
+                db.Transaction.booking_date >= date_from)
+        .all()
+    )
+    for t in stale:
+        if t.external_id not in seen:
+            session.delete(t)
+    session.commit()
 
 
 EB_REF_PREFIX = "eb:"  # marca las sesiones de Enable Banking (para sincronizar solo esas)

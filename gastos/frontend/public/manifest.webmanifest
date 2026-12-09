@@ -1,14 +1,20 @@
 {
   "name": "Mis Gastos",
   "short_name": "Gastos",
-  "description": "Controla en qué se va tu dinero cada día.",
+  "description": "En qué se va tu dinero, cada día.",
   "lang": "es",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f4f5f9",
-  "theme_color": "#4f46e5",
+  "background_color": "#0f100d",
+  "theme_color": "#0f100d",
+  "categories": ["finance", "productivity"],
+  "shortcuts": [
+    { "name": "Pendientes", "short_name": "Pendientes", "url": "/pendientes", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Movimientos", "short_name": "Movimientos", "url": "/movimientos", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
+  ],
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },

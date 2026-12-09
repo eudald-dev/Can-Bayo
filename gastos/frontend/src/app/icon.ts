@@ -42,5 +42,5 @@ export type IconName =
 export class IconComponent {
   name = input.required<IconName>();
   size = input(22);
-  stroke = input(2);
+  stroke = input(1.8);
 }

@@ -22,7 +22,12 @@ def test_copia_de_seguridad_y_rotacion(tmp_path, monkeypatch):
     monkeypatch.setattr(s, "backup_dir", str(tmp_path / "backups"))
     monkeypatch.setattr(s, "backup_keep", 2)
     out = backup.backup(force=True)
-    assert out and sqlite3.connect(out).execute("select x from t").fetchone() == (42,)
+    assert out
+    con = sqlite3.connect(out)
+    try:  # cerrar siempre: en Windows un archivo abierto no se puede borrar al rotar
+        assert con.execute("select x from t").fetchone() == (42,)
+    finally:
+        con.close()
     assert backup.backup(force=False) is None  # ya hay una de hace menos de 24 h
     for _ in range(3):
         backup.backup(force=True)
@@ -74,7 +79,7 @@ def test_reconectar_banco_no_duplica_movimientos(monkeypatch):
     t = s.query(db.Transaction).filter_by(external_id="T1").one()
     assert t.account_id == "uid-nuevo"
     # Al sincronizar, el mismo movimiento no entra dos veces
-    monkeypatch.setattr(eb.client, "get_transactions", lambda uid, d, c=None: {"transactions": [
+    monkeypatch.setattr(eb.client, "get_transactions", lambda uid, d, c=None, s=None: {"transactions": [
         {"entry_reference": "T1", "transaction_amount": {"amount": "10", "currency": "EUR"}, "credit_debit_indicator": "DBIT"}]})
     monkeypatch.setattr(eb.client, "get_account_balances", lambda uid: {"balances": []})
     assert eb.sync_account(s, accounts[0]) == 0
@@ -130,3 +135,72 @@ def test_valores_de_ejemplo_no_cuentan_como_configurado(tmp_path, monkeypatch):
     assert st.enable_configured is True
     monkeypatch.setattr(st, "enable_private_key_path", str(tmp_path / "no-existe.pem"))
     assert st.enable_configured is False  # sin el .pem no está configurado
+
+
+def _eb_account(s, last_synced=None):
+    s.add(db.Requisition(id="r1", reference="eb:r1", institution_id="Revolut"))
+    acc = db.Account(id="u1", requisition_id="r1", iban="ES99", last_synced_at=last_synced)
+    s.add(acc)
+    s.commit()
+    return acc
+
+
+def _txn(ref, amount, status="BOOK", day="2026-12-01", desc="Café"):
+    t = {"transaction_amount": {"amount": str(abs(amount)), "currency": "EUR"},
+         "credit_debit_indicator": "DBIT" if amount < 0 else "CRDT", "status": status,
+         "booking_date": day, "remittance_information": [desc]}
+    if ref:
+        t["entry_reference"] = ref
+    return t
+
+
+def test_primera_descarga_pide_todo_el_historial_y_las_siguientes_solo_lo_nuevo(monkeypatch):
+    from datetime import date, datetime, timedelta, timezone
+    s = _mem()
+    acc = _eb_account(s)
+    calls = []
+    monkeypatch.setattr(eb.client, "get_account_balances", lambda uid: {"balances": []})
+    monkeypatch.setattr(eb.client, "get_transactions",
+                        lambda uid, d, c=None, strategy=None: calls.append((d, strategy)) or {"transactions": []})
+    eb.sync_account(s, acc)
+    assert calls[-1][1] == "longest"
+    assert calls[-1][0] <= date.today() - timedelta(days=700)
+    eb.sync_account(s, acc)  # ya sincronizada: incremental
+    assert calls[-1][1] is None
+    assert calls[-1][0] >= date.today() - timedelta(days=11)
+
+
+def test_paginas_vacias_con_continuation_key_se_siguen(monkeypatch):
+    s = _mem()
+    acc = _eb_account(s)
+    pages = {None: {"transactions": [], "continuation_key": "k1"},
+             "k1": {"transactions": [_txn("A", -3)], "continuation_key": None}}
+    monkeypatch.setattr(eb.client, "get_account_balances", lambda uid: {"balances": []})
+    monkeypatch.setattr(eb.client, "get_transactions", lambda uid, d, c=None, strategy=None: pages[c])
+    assert eb.sync_account(s, acc) == 1
+
+
+def test_movimientos_repetidos_y_cargos_en_curso_que_se_confirman(monkeypatch):
+    from datetime import datetime, timezone
+    s = _mem()
+    acc = _eb_account(s)
+    monkeypatch.setattr(eb.client, "get_account_balances", lambda uid: {"balances": []})
+    # 1.ª descarga: dos cafés idénticos sin id (en curso) y un id del banco repetido en la página
+    first = [_txn(None, -1.5, "PDNG"), _txn(None, -1.5, "PDNG"), _txn("B", -9), _txn("B", -9)]
+    monkeypatch.setattr(eb.client, "get_transactions", lambda uid, d, c=None, strategy=None: {"transactions": first})
+    assert eb.sync_account(s, acc) == 3  # no falla (antes: UNIQUE constraint) y no pierde el 2.º café
+    # 2.ª descarga: el banco confirma los cafés con id propio; los «en curso» desaparecen
+    second = [_txn("C1", -1.5), _txn("C2", -1.5), _txn("B", -9)]
+    monkeypatch.setattr(eb.client, "get_transactions", lambda uid, d, c=None, strategy=None: {"transactions": second})
+    eb.sync_account(s, acc)
+    rows = s.query(db.Transaction).filter_by(account_id="u1").all()
+    assert sorted(t.external_id for t in rows) == ["B", "C1", "C2"]
+
+
+def test_sync_manual_no_gasta_el_cupo_si_se_hizo_hace_poco(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    s = _mem()
+    _eb_account(s, last_synced=datetime.now(timezone.utc) - timedelta(minutes=5))
+    monkeypatch.setattr(eb.client, "get_transactions", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no debía llamar")))
+    r = sync.sync_all(s, min_minutes=30)
+    assert r["omitidas"] == 1 and r["errores"] == []
