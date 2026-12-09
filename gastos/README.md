@@ -135,12 +135,8 @@ un *Mock ASPSP* de prueba) → autorizas → vuelve y descarga tus movimientos.
 - **El consentimiento caduca cada ~90 días.** Hay que repetir la autorización con 2FA. La
   pantalla *Conectar banco* te muestra cuándo caduca cada uno.
 - **No es en tiempo real.** Los bancos no mandan un aviso al instante del pago. La app
-  **sincroniza** (botón *Sincronizar* o un cron). Recomendado: un cron cada pocas horas:
-
-  ```bash
-  # crontab -e  → cada 3 horas
-  0 */3 * * * curl -s -X POST http://localhost:8000/api/banks/sync
-  ```
+  **sincroniza** (deslizar hacia abajo o botón ↻). La sincronización automática (cron)
+  aún está **pendiente de hacer**: ver `PUESTA_EN_MARCHA.md`, fase 8.
 
 ---
 

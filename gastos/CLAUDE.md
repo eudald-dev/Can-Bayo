@@ -112,6 +112,8 @@ del banco; el `state` se valida en servidor (tabla `auth_states`, un solo uso, 3
 - No crear PRs salvo que el usuario lo pida. Commit/push solo en la rama de desarrollo.
 
 ## Hoja de ruta (lo siguiente, por prioridad)
+La lista completa para ponerla en marcha está en **`PUESTA_EN_MARCHA.md`** (tareas de código marcadas con 🛠️).
+
 1. **Probar el flujo en vivo de Enable Banking** (Sandbox → "Todos los países" → Mock ASPSP)
    y después crear la aplicación de **Production** para los bancos reales (Sabadell, Revolut).
 2. **Evolución mensual + presupuestos por categoría** (gráfico mes a mes, límite por
