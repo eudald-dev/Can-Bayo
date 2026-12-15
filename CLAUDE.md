@@ -1,12 +1,10 @@
-# Repositorio Can-Bayo
+# Repositorio Can-Bayo → App Vida · Casa y Gastos
 
-Este repositorio contiene **dos proyectos independientes**:
+Este repositorio contiene **solo la app** en `gastos/`: App Vida · Casa y Gastos (antes «Mis Gastos»).
+**Todo el desarrollo ocurre ahí.** Lee `gastos/CLAUDE.md` y la especificación en `gastos/docs/spec/`
+(fuente de verdad: tareas en `gastos/docs/spec/08-plan.md`).
 
-1. **Web de Can Bayó** (raíz: `index.html`, `fotos/`, `js/`, `logo.svg`…) — un sitio
-   estático de un local. No tiene relación con la app de gastos.
-2. **Mis Gastos** (`gastos/`) — una app para controlar gastos personales conectando
-   el banco. **Todo el desarrollo actual ocurre aquí.** Ver `gastos/CLAUDE.md`.
+La web de Can Bayó ya no está aquí: vive en su propio repositorio (carpeta local `Documents\can-bayo-web`).
+Su historial sigue también en la rama `main` de este repositorio hasta que se fusione la rama de desarrollo.
 
 Rama de desarrollo activa: **`claude/expense-tracking-app-27bjma`**.
-
-Cuando trabajes en la app de gastos, lee `gastos/CLAUDE.md`.
