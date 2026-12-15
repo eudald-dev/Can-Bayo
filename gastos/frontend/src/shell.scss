@@ -52,6 +52,7 @@ app-root { display: block; min-height: 100dvh; }
             min-width: 0; color: var(--faint); font-weight: 600; font-size: clamp(10px, 2.8vw, 11px); letter-spacing: 0;
             transition: color var(--dur-ui) var(--ease-out-ui); }
 .tabbar a.active { color: var(--accent); }
+.tabbar a.active .ic { animation: pop var(--dur-base) var(--ease-out-ui); }
 .tabbar a .lbl { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; }
 .tabbar .ic { position: relative; display: grid; place-items: center; height: 26px; line-height: 0;
               transition: transform var(--dur-ui) var(--ease-out-ui); }

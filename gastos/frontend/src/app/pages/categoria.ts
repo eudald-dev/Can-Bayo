@@ -45,7 +45,7 @@ import { StoreService } from '../store.service';
       @if (d(); as d) {
         <section class="card card-pad hero" aria-label="Resumen de la categoría">
           <p class="hud">{{ income() ? 'Ingresado' : 'Gastado' }} · <span class="cap">{{ label() }}</span></p>
-          <app-money class="hero-n" [value]="d.total" />
+          <app-money class="hero-n" [value]="d.total" [animate]="true" />
           @if (d.anterior !== null) {
             <p class="hud">{{ d.total - d.anterior | eur:'sign-int' }} vs {{ prev() }} ({{ d.anterior | eur:'int' }})</p>
           }
@@ -72,11 +72,13 @@ import { StoreService } from '../store.service';
             </div>
           </section>
         } @else if (d.category.kind === 'gasto') {
-          <a class="alert" routerLink="/presupuestos" [queryParams]="{ cat: d.category.id }">
-            <app-icon name="target" [size]="20" />
-            <span class="grow"><b>Sin límite.</b> Ponle uno y te aviso al llegar al 80 % y al pasarte.</span>
-            <app-icon name="chevron" [size]="20" />
-          </a>
+          <div class="list">
+            <a class="item" routerLink="/presupuestos" [queryParams]="{ cat: d.category.id }">
+              <span class="avatar ic"><app-icon name="target" [size]="20" /></span>
+              <div class="item-main"><div class="item-title">Poner un límite al mes</div><div class="item-sub">Te aviso al 80 % y al pasarte</div></div>
+              <app-icon name="chevron" [size]="18" />
+            </a>
+          </div>
         }
 
         <section>
@@ -120,6 +122,7 @@ import { StoreService } from '../store.service';
                         (picked)="moveTo($event.id)" (closed)="moving.set(null)" />
   `,
   styles: [`
+    .avatar.ic { background:var(--accent-soft); color:var(--accent-text); }
     .back { display:inline-flex; align-items:center; gap:4px; justify-self:start; min-height:32px; text-decoration:none; }
     .title { display:flex; align-items:center; gap:12px; min-width:0; }
     .title h1 { overflow-wrap:anywhere; }

@@ -1,6 +1,7 @@
 import { CatIconComponent } from '../cat-icon';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { NgTemplateOutlet } from '@angular/common';
 import { ApiService } from '../api.service';
 import { BudgetItem, BudgetMode, Budgets } from '../models';
 import { BudgetMeterComponent } from '../budget-meter';
@@ -15,7 +16,7 @@ import { StoreService, monthName } from '../store.service';
 @Component({
   selector: 'app-presupuestos',
   standalone: true,
-  imports: [CatIconComponent, RouterLink, EurPipe, BudgetMeterComponent, IconComponent, MoneyComponent],
+  imports: [NgTemplateOutlet, CatIconComponent, RouterLink, EurPipe, BudgetMeterComponent, IconComponent, MoneyComponent],
   template: `
     <div class="page">
       <header class="page-head">
@@ -78,9 +79,7 @@ import { StoreService, monthName } from '../store.service';
           @if (b.base_fija) { <button type="button" class="link" (click)="setBase('0')">Usar la media automática ({{ b.base_auto | eur:'int' }})</button> }
         </div>
 
-        <h2>Límites por categoría</h2>
-        <div class="list">
-          @for (i of b.items; track i.category_id) {
+        <ng-template #limRow let-i>
             <div class="item lim" [id]="'lim-' + i.category_id" [class.focus]="i.category_id === focus()">
               <app-cat-icon [name]="i.name" [color]="i.color" />
               <div class="item-main stack">
@@ -110,8 +109,24 @@ import { StoreService, monthName } from '../store.service';
                 }
               </div>
             </div>
+        </ng-template>
+
+        <h2>Límites por categoría</h2>
+        <div class="list">
+          @for (i of used(b); track i.category_id) {
+            <ng-container *ngTemplateOutlet="limRow; context: { $implicit: i }" />
           }
         </div>
+        @if (unused(b).length) {
+          <details class="more-cats" [open]="focusHidden(b)">
+            <summary>Otras {{ unused(b).length }} categorías sin gasto habitual <app-icon name="chevron" [size]="16" /></summary>
+            <div class="list">
+              @for (i of unused(b); track i.category_id) {
+                <ng-container *ngTemplateOutlet="limRow; context: { $implicit: i }" />
+              }
+            </div>
+          </details>
+        }
         <p class="hud">La marca vertical de cada barra es lo que tocaría llevar gastado a día {{ b.dia }}.</p>
       } @else if (error()) {
         <div class="alert danger" role="alert">
@@ -125,6 +140,13 @@ import { StoreService, monthName } from '../store.service';
     </div>
   `,
   styles: [`
+    .more-cats { margin-top:2px; }
+    .more-cats summary { list-style:none; display:flex; align-items:center; gap:6px; padding:8px 6px; cursor:pointer;
+                         font-size:14px; font-weight:600; color:var(--accent-text); }
+    .more-cats summary::-webkit-details-marker { display:none; }
+    .more-cats summary app-icon { transition:transform var(--dur-fast) var(--ease-out-ui); }
+    .more-cats[open] summary app-icon { transform:rotate(90deg); }
+    .more-cats .list { animation: rise var(--dur-base) var(--ease-out) both; }
     .cap { text-transform:capitalize; }
     .sum { display:grid; gap:10px; }
     .sum-n { font-size:clamp(40px, 12vw, 56px); }
@@ -260,6 +282,11 @@ export class PresupuestosPage {
     const n = t === '' ? NaN : Number(t);
     return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
   }
+
+  /** Las que gastas (o ya tienen límite) arriba; el resto, plegado para no hacer la lista eterna. */
+  used(b: Budgets) { return b.items.filter((i) => i.media > 0 || !!i.modo); }
+  unused(b: Budgets) { return b.items.filter((i) => !(i.media > 0 || !!i.modo)); }
+  focusHidden(b: Budgets) { return this.unused(b).some((i) => i.category_id === this.focus()); }
 
   pctOf(v: number) {
     const base = this.b()?.base || 0;

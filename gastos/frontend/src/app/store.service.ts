@@ -194,7 +194,13 @@ export class StoreService {
 
   setTheme(t: Theme) {
     this.theme.set(t);
-    applyTheme(t);
+    // Cambio de tema con fundido (View Transition) en vez de un salto brusco de colores.
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+    if (doc.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      document.documentElement.classList.add('vt-theme');
+      const vt = doc.startViewTransition(() => applyTheme(t)) as { finished: Promise<void> };
+      vt.finished.finally(() => document.documentElement.classList.remove('vt-theme'));
+    } else applyTheme(t);
     try { localStorage.setItem('theme', t); } catch { /* modo privado */ }
   }
 }

@@ -25,14 +25,19 @@ import { isoDate, monthName } from './store.service';
       </p>
     }
     <div class="plot" [style.--c]="color()" [attr.role]="mini() ? 'img' : 'group'" [attr.aria-label]="summary()">
-      <span class="zero" [style.top.%]="g().base * 100"></span>
+      <span class="zero" [style.top.%]="(onlyOut() ? 1 : g().base) * 100"></span>
       @for (m of data(); track m.mes) {
         <button type="button" class="col" [class.on]="!mini() && m.mes === focused()" [disabled]="mini()"
                 [attr.aria-hidden]="mini() ? true : null" [attr.aria-label]="mini() ? null : aria(m)"
                 [attr.aria-pressed]="mini() ? null : m.mes === selected()"
                 (click)="pick(m.mes)" (pointerenter)="hover.set(m.mes)" (pointerleave)="hover.set(null)">
-          @if (m.entradas) { <span class="up" [style.bottom.%]="(1 - g().base) * 100" [style.height.%]="m.entradas / g().span * 100"></span> }
-          @if (m.salidas) { <span class="down" [style.top.%]="g().base * 100" [style.height.%]="m.salidas / g().span * 100"></span> }
+          @if (onlyOut()) {
+            <!-- Solo gasto: las barras suben, que se lee mejor que colgando -->
+            @if (m.salidas) { <span class="up" [style.bottom.%]="0" [style.height.%]="m.salidas / g().span * 100"></span> }
+          } @else {
+            @if (m.entradas) { <span class="up" [style.bottom.%]="(1 - g().base) * 100" [style.height.%]="m.entradas / g().span * 100"></span> }
+            @if (m.salidas) { <span class="down" [style.top.%]="g().base * 100" [style.height.%]="m.salidas / g().span * 100"></span> }
+          }
           @if (mixed(m)) { <span class="net" [style.top.%]="(g().base - m.neto / g().span) * 100"></span> }
         </button>
       }
@@ -55,8 +60,10 @@ import { isoDate, monthName } from './store.service';
     .col:disabled { cursor:inherit; }
     .up, .down { position:absolute; left:18%; right:18%; background:var(--c); }
     :host(.mini) .up, :host(.mini) .down { left:8%; right:8%; }
-    .up { border-radius:3px 3px 0 0; }
-    .down { border-radius:0 0 3px 3px; }
+    .up { border-radius:4px 4px 0 0; transform-origin:bottom; }
+    .down { border-radius:0 0 4px 4px; transform-origin:top; }
+    .up, .down { transition:transform var(--dur-reveal) var(--ease-out), opacity var(--dur-ui); }
+    @starting-style { .up, .down { transform:scaleY(0); } }
     .net { position:absolute; left:4%; right:4%; height:2px; margin-top:-1px; background:var(--text); border-radius:1px; z-index:2; }
     .col:not(.on) .up, .col:not(.on) .down { opacity:.78; }
     :host(:not(.mini)) .plot:has(.on) .col:not(.on) .up, :host(:not(.mini)) .plot:has(.on) .col:not(.on) .down { opacity:.45; }
@@ -89,6 +96,8 @@ export class FlowChartComponent {
     const span = Math.max(maxIn + maxOut, 0.01);
     return { base: maxIn / span, span };
   });
+  /** Categoría que solo gasta (nada entra en todo el periodo). */
+  onlyOut = computed(() => this.data().every((m) => !m.entradas) && this.data().some((m) => m.salidas));
   /** El mes resaltado: solo si lo señalas o lo eliges (si no, todos igual). */
   focused = computed(() => this.hover() ?? this.selected());
   /** El mes que se lee arriba: el resaltado o, si no hay, el último. */

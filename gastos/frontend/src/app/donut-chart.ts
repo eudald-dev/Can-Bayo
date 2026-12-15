@@ -18,16 +18,18 @@ const MAX = 8;        // a partir de aquí, «Resto»
     <div class="wrap">
       <svg viewBox="0 0 200 200" role="img" [attr.aria-label]="'Reparto del gasto: ' + summary()">
         <circle cx="100" cy="100" [attr.r]="R" fill="none" stroke="var(--surface-2)" [attr.stroke-width]="W" />
-        @for (a of arcs(); track a.key) {
-          <path [attr.d]="a.d" fill="none" [attr.stroke]="a.color" [attr.stroke-width]="W"
-                [class.dim]="active() && active() !== a.key" (click)="toggle(a.key)" />
+        @for (a of arcs(); track a.key; let i = $index) {
+          <path [attr.d]="a.d" fill="none" [attr.stroke]="a.color" pathLength="100" [style.--i]="i"
+                [class.dim]="active() && active() !== a.key" [class.on]="active() === a.key" (click)="toggle(a.key)" />
         }
       </svg>
       <button type="button" class="center" (click)="open()" [disabled]="!current()?.id">
         @if (current(); as c) {
-          <span class="c-k">{{ c.name }}</span>
-          <span class="c-v">{{ money(c.total) }}</span>
-          <span class="c-p">{{ c.pct }} % del gasto</span>
+          @for (k of [c.key]; track k) {
+            <span class="c-k">{{ c.name }}</span>
+            <span class="c-v">{{ money(c.total) }}</span>
+            <span class="c-p">{{ c.pct }} % del gasto · ver</span>
+          }
         } @else {
           <span class="c-k">{{ label() }}</span>
           <span class="c-v">{{ money(total()) }}</span>
@@ -39,8 +41,15 @@ const MAX = 8;        // a partir de aquí, «Resto»
   styles: [`
     .wrap { position:relative; width:min(100%, 260px); margin:0 auto; aspect-ratio:1; }
     svg { width:100%; height:100%; transform:rotate(-90deg); overflow:visible; }
-    path { cursor:pointer; transition:opacity var(--dur-ui) var(--ease-out-ui), stroke-width var(--dur-ui); }
-    path.dim { opacity:.25; }
+    /* Cada trozo se dibuja al aparecer, uno detrás de otro */
+    path { cursor:pointer; stroke-width:22px; stroke-dasharray:100 100; stroke-dashoffset:0;
+           transition:opacity var(--dur-fast) var(--ease-out-ui), stroke-width var(--dur-fast) var(--ease-out-ui),
+                      stroke-dashoffset 900ms var(--ease-out) calc(var(--i) * 70ms); }
+    @starting-style { path { stroke-dashoffset:100; } }
+    path.dim { opacity:.22; }
+    path.on { stroke-width:28px; }
+    .center > * { animation: fade var(--dur-fast) var(--ease-out) both; }
+    @keyframes fade { from { opacity:0; transform:translateY(3px); } }
     .center { position:absolute; inset:24%; border-radius:50%; border:0; background:transparent; color:inherit;
               display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; text-align:center; padding:0; }
     .c-k { font-size:13px; font-weight:600; color:var(--muted); max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

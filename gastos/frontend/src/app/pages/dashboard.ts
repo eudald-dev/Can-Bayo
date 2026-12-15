@@ -42,12 +42,14 @@ import { StoreService, dayLabel, isoDate, longDate, monogram, monthName } from '
         </div>
       </div>
 
-      <div class="cols">
+      @for (k of [navLabel() + view()]; track k) {
+      <div class="cols" [class.from-left]="dir() < 0" [class.from-right]="dir() > 0">
         <div class="col-left">
           @if (data(); as d) {
-            <section class="card hero" aria-label="Gasto del periodo">
+            <section class="card hero" aria-label="Gasto del periodo. Desliza para cambiar de mes"
+                     (touchstart)="swipeStart($event)" (touchend)="swipeEnd($event)">
               <p class="hero-k">Gastado · <span class="cap">{{ periodLabel() }}</span></p>
-              <app-money class="hero-n" [value]="d.total_gastos" />
+              <app-money class="hero-n" [value]="d.total_gastos" [animate]="true" />
               @if (pace(); as p) {
                 @if (p.diff !== null) {
                   <p class="delta" [class.up]="p.diff > 3" [class.down]="p.diff < -3">
@@ -70,7 +72,7 @@ import { StoreService, dayLabel, isoDate, longDate, monogram, monthName } from '
                 <p class="delta" [class.up]="pd.pct > 3" [class.down]="pd.pct < -3">
                   @if (pd.pct > 3) { <span aria-hidden="true">▲</span> }
                   @else if (pd.pct < -3) { <span aria-hidden="true">▼</span> }
-                  {{ pd.diff | eur:'sign-int' }} ({{ pd.pct > 0 ? '+' : pd.pct < 0 ? '−' : '' }}{{ pd.pct < 0 ? -pd.pct : pd.pct }} %) frente a {{ prevName() }}
+                  {{ pd.diff | eur:'sign-int' }} ({{ pd.pct > 0 ? '+' : pd.pct < 0 ? '−' : '' }}{{ pd.pct < 0 ? -pd.pct : pd.pct }} %) frente al {{ prevName() }}
                 </p>
               }
 
@@ -93,7 +95,7 @@ import { StoreService, dayLabel, isoDate, longDate, monogram, monthName } from '
 
           <!-- Todas las categorías del periodo: anillo + lista -->
           <section class="cats">
-            <h2>Gasto por categoría <span class="note">Toca el anillo para ver cada una</span></h2>
+            <h2>Gasto por categoría</h2>
             @if (!data()) {
               <div class="skeleton" style="height:300px"></div>
             } @else if (data()!.por_categoria.length === 0) {
@@ -246,6 +248,7 @@ import { StoreService, dayLabel, isoDate, longDate, monogram, monthName } from '
           }
         </div>
       </div>
+      }
     </div>
   `,
   styles: [`
@@ -384,7 +387,7 @@ export class DashboardPage {
     ? String(this.year())
     : `${monthName(this.month())} ${this.month().slice(0, 4)}`);
   atEnd = computed(() => this.view() === 'año' ? this.year() >= new Date().getFullYear() : this.month() >= this.currentMonth);
-  prevName = computed(() => this.view() === 'año' ? 'el año anterior' : this.isCurrentMonth() ? 'el mes pasado' : 'el mes anterior');
+  prevName = computed(() => this.view() === 'año' ? 'año anterior' : this.isCurrentMonth() ? 'mes pasado' : 'mes anterior');
 
   /** Un mes cerrado (o el año): cuánto más o menos que el periodo anterior. */
   prevDiff = computed(() => {
@@ -394,9 +397,27 @@ export class DashboardPage {
     return { diff: d.total_gastos - prev, pct: Math.round(((d.total_gastos - prev) / prev) * 100) };
   });
 
-  setView(v: 'mes' | 'año') { this.view.set(v); this.load(); }
+  /** Hacia dónde se ha movido el periodo (para que el contenido entre deslizando). */
+  dir = signal(0);
+  private touch: { x: number; y: number } | null = null;
+
+  setView(v: 'mes' | 'año') { this.dir.set(0); this.view.set(v); this.load(); }
+
+  /** Deslizar la tarjeta principal: a la derecha, mes anterior; a la izquierda, el siguiente. */
+  swipeStart(e: TouchEvent) { const t = e.touches[0]; this.touch = { x: t.clientX, y: t.clientY }; }
+  swipeEnd(e: TouchEvent) {
+    const s = this.touch; this.touch = null;
+    const t = e.changedTouches[0];
+    if (!s || !t) return;
+    const dx = t.clientX - s.x, dy = t.clientY - s.y;
+    if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+    if (dx < 0 && this.atEnd()) return;
+    this.store.haptic();
+    this.step(dx < 0 ? 1 : -1);
+  }
 
   step(dir: number) {
+    this.dir.set(dir);
     if (this.view() === 'año') this.year.update((y) => y + dir);
     else {
       const [y, m] = this.month().split('-').map(Number);
@@ -408,6 +429,7 @@ export class DashboardPage {
 
   goMonth(mes: string) {
     if (!mes || mes > this.currentMonth) return;
+    this.dir.set(mes < this.month() ? -1 : mes > this.month() ? 1 : 0);
     this.view.set('mes');
     this.month.set(mes);
     this.load();
