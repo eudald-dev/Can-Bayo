@@ -86,7 +86,10 @@ async def import_csv(
     importados = 0
     duplicados = 0
     pendientes = 0
+    inicio = db.data_start(session)
     for row, ext_id in zip(result.rows, ids):
+        if inicio and row.booking_date and row.booking_date < inicio:
+            continue
         if ext_id in existing:
             duplicados += 1
             continue

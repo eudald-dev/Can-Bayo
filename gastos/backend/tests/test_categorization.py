@@ -332,3 +332,27 @@ def test_base_con_catalogo_viejo_se_pone_al_dia():
     assert got["3"] == ("Ocio y cultura", "manual")        # lo tuyo no se toca
     assert got["4"] == ("Entre mis cuentas", "auto")       # salvo tus traspasos
     assert cat.upgrade_catalog(s) is False                 # una sola vez por versión
+
+
+def test_guardar_solo_desde_una_fecha():
+    from datetime import date
+    from app import enablebanking as eb
+    from app import schemas
+    from app.routers.transactions import inicio, set_inicio
+
+    s = make_session()
+    s.add(db.Requisition(id="r", reference="r", institution_id="x"))
+    acc = db.Account(id="a", requisition_id="r")
+    s.add(acc)
+    for ext, d in [("1", date(2026, 8, 31)), ("2", date(2026, 9, 1)), ("3", date(2026, 12, 1))]:
+        s.add(db.Transaction(account_id="a", external_id=ext, amount=-1, description="X", booking_date=d))
+    s.commit()
+    assert inicio(date(2026, 9, 1), s) == {"desde": None, "anteriores": 1}
+    assert set_inicio(schemas.DataStartIn(desde=date(2026, 9, 1)), s) == {"desde": "2026-09-01", "borrados": 1}
+    assert sorted(t.external_id for t in s.query(db.Transaction)) == ["2", "3"]
+    # Lo anterior a esa fecha ya no entra al sincronizar
+    old = {"entry_reference": "V", "booking_date": "2026-07-10", "credit_debit_indicator": "DBIT",
+           "transaction_amount": {"amount": "5", "currency": "EUR"}, "remittance_information": ["VIEJO"]}
+    new = {**old, "entry_reference": "N", "booking_date": "2026-10-10"}
+    assert eb.upsert_transactions(s, acc, [old, new]) == 1
+    assert inicio(None, s)["desde"] == "2026-09-01"

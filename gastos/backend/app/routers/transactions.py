@@ -91,6 +91,37 @@ def similares(
     }
 
 
+@router.get("/inicio")
+def inicio(desde: date | None = None, session: Session = Depends(get_db)):
+    """Fecha desde la que se guardan movimientos y cuántos hay antes de `desde`."""
+    actual = db.data_start(session)
+    ref = desde or actual
+    antes = session.query(db.Transaction).filter(db.Transaction.booking_date < ref).count() if ref else 0
+    return {"desde": actual.isoformat() if actual else None, "anteriores": antes}
+
+
+@router.put("/inicio")
+def set_inicio(body: schemas.DataStartIn, session: Session = Depends(get_db)):
+    """Guarda solo desde `desde`: borra lo anterior y, a partir de ahora, la sincronización y
+    las importaciones ignoran los movimientos de antes. No se puede deshacer."""
+    row = session.get(db.Setting, "inicio_datos")
+    value = body.desde.isoformat() if body.desde else ""
+    if row is None:
+        session.add(db.Setting(key="inicio_datos", value=value))
+    else:
+        row.value = value
+    borrados = 0
+    if body.desde:
+        borrados = (
+            session.query(db.Transaction)
+            .filter(db.Transaction.booking_date < body.desde)
+            .delete(synchronize_session=False)
+        )
+    session.commit()
+    budgets.check_in_background()
+    return {"desde": value or None, "borrados": borrados}
+
+
 @router.get("/coincidencias")
 def coincidencias(texto: str = Query(..., max_length=200), session: Session = Depends(get_db)):
     """¿Cuántos movimientos contienen este texto? (para «clasificar todos los resultados»)."""

@@ -126,6 +126,17 @@ export class ApiService {
       `${BASE}/transactions/coincidencias?texto=${encodeURIComponent(texto)}`);
   }
 
+  /** Fecha desde la que se guardan movimientos y cuántos hay antes de `desde`. */
+  dataStart(desde?: string) {
+    return this.http.get<{ desde: string | null; anteriores: number }>(
+      `${BASE}/transactions/inicio${desde ? '?desde=' + desde : ''}`);
+  }
+
+  /** Guarda solo desde esa fecha: borra lo anterior (no se puede deshacer). */
+  setDataStart(desde: string | null) {
+    return this.http.put<{ desde: string | null; borrados: number }>(`${BASE}/transactions/inicio`, { desde });
+  }
+
   /** Borra un movimiento (no vuelve al sincronizar). Devuelve lo necesario para deshacerlo. */
   deleteTxn(txnId: number) {
     return this.http.delete<{ ok: boolean; account_id: string; external_id: string }>(`${BASE}/transactions/${txnId}`);

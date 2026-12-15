@@ -157,9 +157,13 @@ def upsert_transactions(session: Session, account: db.Account, raw_txns: list[di
     """Inserta movimientos nuevos (idempotente por external_id). Devuelve nº de nuevos."""
     added = 0
     borrados = db.deleted_ids(session, account.id)
+    inicio = db.data_start(session)
     for raw in raw_txns:
         ext_id = _external_id(raw, account.id)
         if ext_id in borrados:
+            continue
+        fecha = _parse_date(raw.get("bookingDate") or raw.get("valueDate"))
+        if inicio and fecha and fecha < inicio:
             continue
         exists = (
             session.query(db.Transaction)

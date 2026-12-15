@@ -202,6 +202,15 @@ class DeletedTransaction(Base):
     deleted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+def data_start(session) -> date | None:
+    """Fecha desde la que se guardan movimientos (ajuste «inicio_datos»); antes, nada."""
+    s = session.get(Setting, "inicio_datos")
+    try:
+        return date.fromisoformat(s.value) if s and s.value else None
+    except ValueError:
+        return None
+
+
 def deleted_ids(session, account_id: str) -> set[str]:
     return {e for (e,) in session.query(DeletedTransaction.external_id).filter_by(account_id=account_id)}
 

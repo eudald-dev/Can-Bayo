@@ -66,6 +66,10 @@ class MoveMerchantIn(BaseModel):
     solo_pendientes: bool = False
 
 
+class DataStartIn(BaseModel):
+    desde: date | None = None  # None = guardar todo
+
+
 class RestoreIn(BaseModel):
     account_id: str
     external_id: str

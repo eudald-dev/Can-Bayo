@@ -49,6 +49,25 @@ import { StoreService, Theme } from '../store.service';
         </a>
       </div>
 
+      <h2>Desde cuándo guardar</h2>
+      <div class="card card-pad stack start">
+        <label class="field">
+          <span>Guardar movimientos desde</span>
+          <input class="input" type="date" [value]="startDate()" (change)="pickStart($any($event.target).value)" />
+        </label>
+        <p class="muted small">
+          @if (savedStart()) { Ahora se guardan desde el {{ fmt(savedStart()!) }}. }
+          @else { Ahora se guarda todo lo que llega del banco. }
+          Lo anterior a la fecha no se sincroniza ni se importa.
+        </p>
+        @if (startDate() && startDate() !== savedStart()) {
+          <button class="btn btn-block" [class.btn-danger]="toDelete() > 0" [class.btn-primary]="!toDelete()" (click)="applyStart()" [disabled]="startBusy()">
+            @if (toDelete() > 0) { <app-icon name="trash" [size]="18" /> Borrar {{ toDelete() }} movimientos anteriores }
+            @else { Guardar desde el {{ fmt(startDate()) }} }
+          </button>
+        }
+      </div>
+
       <h2>Casa</h2>
       @if (casaStatus()?.activa === false) {
         <p class="alert warn"><app-icon name="alert" [size]="20" /><span>{{ casaStatus()!.motivo }}</span></p>
@@ -154,6 +173,8 @@ import { StoreService, Theme } from '../store.service';
   styles: [`
     .panel-item { margin-top: 8px; }
     button.item { width: 100%; text-align: left; background: none; border: 0; font: inherit; color: inherit; }
+    .small { font-size:13.5px; }
+    .start .btn-danger { background:var(--neg-soft); }
     .new { display:grid; grid-template-columns:40px 1fr 48px; gap:10px; align-items:center; }
     .color { width:48px; height:48px; padding:4px; border:0; border-radius:var(--r-field); background:var(--surface-2); }
   `],
@@ -184,9 +205,44 @@ export class AjustesPage {
 
   themeLabel = computed(() => this.themes.find((t) => t.id === this.store.theme())?.label ?? '');
 
+  /** «Guardar desde»: la fecha elegida, la guardada y cuántos movimientos hay antes. */
+  savedStart = signal<string | null>(null);
+  startDate = signal('');
+  toDelete = signal(0);
+  startBusy = signal(false);
+
   constructor() {
     this.store.loadCategories(true);
     this.loadProviders();
+    this.api.dataStart().subscribe({ next: (r) => { this.savedStart.set(r.desde); this.startDate.set(r.desde ?? ''); }, error: () => {} });
+  }
+
+  fmt(iso: string) {
+    return new Date(iso + 'T00:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+  }
+
+  pickStart(v: string) {
+    this.startDate.set(v);
+    this.toDelete.set(0);
+    if (v) this.api.dataStart(v).subscribe({ next: (r) => this.toDelete.set(r.anteriores), error: () => {} });
+  }
+
+  applyStart() {
+    const d = this.startDate();
+    const n = this.toDelete();
+    if (n > 0 && !confirm(`Se borrarán ${n} movimientos anteriores al ${this.fmt(d)}. No se puede deshacer. ¿Seguir?`)) return;
+    this.startBusy.set(true);
+    this.api.setDataStart(d || null).subscribe({
+      next: (r) => {
+        this.startBusy.set(false);
+        this.savedStart.set(r.desde);
+        this.toDelete.set(0);
+        this.store.invalidate();
+        this.store.refreshPending();
+        this.store.toast(r.borrados ? `${r.borrados} movimientos borrados` : 'Guardado');
+      },
+      error: () => { this.startBusy.set(false); this.store.toast('No se pudo guardar. Inténtalo de nuevo.'); },
+    });
   }
 
   private loadProviders() {

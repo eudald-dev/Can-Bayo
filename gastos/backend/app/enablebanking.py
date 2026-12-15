@@ -247,9 +247,12 @@ def upsert_transactions(session: Session, account: db.Account, raw_txns: list[di
     ids únicos) y para saber qué cargos «en curso» ya no existen."""
     seen = seen if seen is not None else set()
     borrados = db.deleted_ids(session, account.id)
+    inicio = db.data_start(session)
     added = 0
     for raw in raw_txns:
         m = _map_transaction(raw)
+        if inicio and m["booking_date"] and m["booking_date"] < inicio:
+            continue
         ext = m["external_id"]
         if ext in seen:
             # Sin id del banco, dos movimientos idénticos el mismo día son reales: se numeran.
