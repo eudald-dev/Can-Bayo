@@ -36,6 +36,15 @@
       }
     } catch (e) {}
   </script>
+  <script>
+    // Chrome avisa una sola vez, al cargar, de que la app se puede instalar: se guarda el aviso
+    // para el botón «Instalar app» de Ajustes (InstallService), aunque Angular aún no haya arrancado.
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      window.__installPrompt = e;
+      window.dispatchEvent(new Event('app-installable'));
+    });
+  </script>
 </head>
 <body>
   <app-root></app-root>

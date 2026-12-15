@@ -51,6 +51,51 @@ queda son pasos que solo puedes hacer tú (tu PC, tu cuenta de Enable Banking, t
       Los tests ya no tocan `gastos.db` (usan una base temporal).
 - [ ] No volver a ejecutar `seed_demo.py` en la base de datos real.
 
+## Fase 4B — Publicarla en internet gratis (Vercel + Supabase)
+
+✅ **El código ya está preparado** (15 dic 2026): `vercel.json` con web + API en un solo
+proyecto, base de datos Supabase por el *pooler*, sincronización diaria por cron, claves en
+variables de entorno, la app publicada **no sirve datos sin contraseña** y
+`https://TU-PROYECTO.vercel.app/api/health` te dice en `pendiente_configurar` qué falta.
+Lo que queda son tus cuentas y tus claves:
+
+**A. Base de datos en Supabase** (gratis)
+- [ ] <https://supabase.com> → **New project** → región **Europa (Frankfurt)** → guarda la
+      contraseña de la base de datos en tu gestor de contraseñas.
+- [ ] **Connect** → copia la cadena **Transaction pooler** (puerto **6543**) y sustituye
+      `[YOUR-PASSWORD]`. Esta es la `DATABASE_URL` de Vercel.
+- [ ] Pasar tus datos actuales: copia la cadena **Session pooler** (puerto 5432) en
+      `gastos/backend/.env` como `SUPABASE_DATABASE_URL=…` y, en `gastos/backend`,
+      ejecuta `.venv/Scripts/python.exe migrate_to_postgres.py`. Solo enseña recuentos.
+
+**B. Proyecto en Vercel** (gratis, plan Hobby)
+- [ ] La carpeta `gastos/` ya está enlazada a Vercel (`gastos/.vercel`). Si no, desde `gastos/`:
+      `npx vercel link`.
+- [ ] En el proyecto de Vercel → **Settings → Build and Deployment → Framework Preset:
+      Services** (sin esto Vercel no lee los `services` de `vercel.json`).
+- [ ] **Settings → Environment Variables** (entorno *Production*):
+
+  | Variable | Valor |
+  |---|---|
+  | `DATABASE_URL` | la cadena *Transaction pooler* del paso A |
+  | `APP_PASSWORD` | una contraseña larga (la que usarás para entrar) |
+  | `JWT_SECRET` | `openssl rand -hex 32` (o cualquier texto largo aleatorio) |
+  | `CRON_SECRET` | otro texto largo aleatorio (Vercel lo usa solo para llamar al cron) |
+  | `ENABLE_APPLICATION_ID` | el de tu aplicación de Enable Banking (Fase 5) |
+  | `ENABLE_PRIVATE_KEY` | **el contenido completo** del `.pem` (de `-----BEGIN` a `-----END`) |
+  | `PUSH_CONTACT` | `mailto:tu-email` |
+  | `CASA_ENCRYPTION_KEY` | para Casa: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
+
+  `ENABLE_REDIRECT_URL` **no hace falta**: en Vercel se usa sola
+  `https://TU-PROYECTO.vercel.app/conexion/callback`. Ponla solo si usas un dominio propio.
+- [ ] Desplegar desde `gastos/`: `npx vercel --prod`.
+- [ ] Abrir `https://TU-PROYECTO.vercel.app/api/health`: `pendiente_configurar` tiene que
+      salir **vacío** (`[]`). `redirect_banco` es la dirección que registrarás en Enable Banking.
+- [ ] Abrir la app, entrar con la contraseña y, en el móvil y en la tablet,
+      **Ajustes → Instalar app**.
+- [ ] Activar los avisos de presupuesto en la app publicada (Presupuestos → avisos): las
+      suscripciones del ordenador no se copian.
+
 ## Fase 5 — Conectar tus bancos de verdad (Sabadell y Revolut)
 
 ⚠️ **No importes el CSV de Revolut antes de conectar el banco.** La primera descarga trae todo
@@ -59,9 +104,10 @@ el historial que da el banco (normalmente un año o más) y el CSV se duplicarí
 **A. Crear la aplicación de producción** (una vez)
 - [ ] <https://enablebanking.com/cp/applications> → **Register new application** →
       entorno **Production**.
-- [ ] Nombre (p. ej. «Mis Gastos personal») y **redirect URL**: `http://localhost:4200/conexion/callback`.
-      Si el formulario la rechaza por no ser HTTPS, haz antes la **Fase 7 · Opción B**
-      (Tailscale da una dirección HTTPS) y usa esa.
+- [ ] Nombre (p. ej. «Mis Gastos personal») y **redirect URL**: la `redirect_banco` de
+      `https://TU-PROYECTO.vercel.app/api/health` (Fase 4B), es decir
+      `https://TU-PROYECTO.vercel.app/conexion/callback`. Si además quieres conectar desde el PC
+      en local, añade también `http://localhost:4200/conexion/callback`.
 - [ ] Email y URLs de privacidad/términos: en modo restringido **no se revisan**; pon tu email
       y, si las pide obligatorias, cualquier URL tuya.
 - [ ] Al crearla, el navegador **descarga una clave `.pem`**: renómbrala a
@@ -77,13 +123,16 @@ el historial que da el banco (normalmente un año o más) y el CSV se duplicarí
       tiene que pedir su propia autorización (paso D).
 
 **C. Apuntar la app a producción**
-- [ ] En `gastos/backend/.env`:
+- [ ] En **Vercel** (app publicada): `ENABLE_APPLICATION_ID` y `ENABLE_PRIVATE_KEY` (contenido
+      del `.pem`) como en la Fase 4B, y volver a desplegar (`npx vercel --prod`).
+      `/api/health` debe decir `"enable_banking_configurado": true`.
+- [ ] En **local** (opcional), en `gastos/backend/.env`:
   ```
   ENABLE_APPLICATION_ID=<el Application ID nuevo>
   ENABLE_PRIVATE_KEY_PATH=./enablebanking_production.pem
-  ENABLE_REDIRECT_URL=<la misma redirect URL del paso A>
+  ENABLE_REDIRECT_URL=http://localhost:4200/conexion/callback
   ```
-- [ ] Parar (`Ctrl+C`) y arrancar (`Ctrl+Shift+B`). La terminal avisa si falta algo.
+  y reiniciar (`Ctrl+C` y `Ctrl+Shift+B`).
 
 **D. Conectar desde la app** (⏱️ ten un rato: el banco da todo el historial solo ~1 hora tras autorizar)
 - [ ] **Bancos** → «España» → **Banco Sabadell** → login + 2FA → vuelve a «Banco conectado».
@@ -121,18 +170,15 @@ Elige **una** opción:
 - [ ] Si Windows pregunta por el **firewall** al arrancar, permitir el acceso en redes privadas.
 
 **Opción B — Desde cualquier sitio (recomendada para el día a día)**
-- [x] ✅ El backend ya **sirve la app compilada** (un solo servidor y puerto: lo hace `--movil`).
-- [ ] Elegir dónde corre: tu PC siempre encendido, un mini-PC/Raspberry Pi o un servidor.
-- [ ] Darle **HTTPS** y acceso desde el móvil. Lo más sencillo y privado: **Tailscale**
-      (gratis, solo tus dispositivos ven la app; `tailscale serve` le pone HTTPS).
-- [ ] Usar esa dirección HTTPS como redirect en Enable Banking y en `ENABLE_REDIRECT_URL`.
-- [ ] Opcional: pasar la base de datos a **Supabase** (`DATABASE_URL`, ver README) en vez del
-      fichero SQLite.
+- [ ] Es la **Fase 4B**: la app publicada en Vercel con HTTPS. Ábrela en el móvil y en la
+      tablet y pulsa **Ajustes → Instalar app** (en iPhone: Safari → Compartir → *Añadir a
+      pantalla de inicio*).
 
 ## Fase 8 — Que funcione solo ✅ (ya hecho en el código)
 
-- [x] **Sincronización automática** cada 4 horas dentro del backend, sin cron
-      (`AUTO_SYNC_HOURS` en el `.env`; funciona mientras el backend esté encendido).
+- [x] **Sincronización automática**: en local, cada `AUTO_SYNC_HOURS` dentro del backend;
+      **publicada en Vercel**, una vez al día por cron (05:00 UTC) y cada vez que deslizas para
+      actualizar.
       A mano: tarea **Mis Gastos: sincronizar el banco ahora** (`python -m app.sync`).
 - [x] **Copia de seguridad diaria** de `gastos.db` en `gastos/backend/backups/` (guarda las
       últimas 30). A mano: tarea **Mis Gastos: copia de seguridad**.
@@ -140,11 +186,22 @@ Elige **una** opción:
       sola al arrancar, sin perder datos.
 - [x] **Aviso en el Resumen** cuando a un banco le queden 10 días o menos de permiso.
 - [x] **Reconectar un banco no duplica movimientos** (se fusiona la cuenta antigua).
-- [ ] Copiar de vez en cuando la carpeta `backups/` fuera del PC (nube, USB).
+- [ ] Copiar de vez en cuando la carpeta `backups/` fuera del PC (nube, USB). Con Supabase:
+      `migrate_to_postgres.py --descargar` guarda una copia en `backups/` (hazlo cada semana).
+
+## Casa (lavadora, lavavajillas, tele y música)
+
+- [x] ✅ Pestaña **Casa**, ficha de cada aparato, conexiones en **Ajustes → Casa** e historial de
+      órdenes. Spec: `docs/spec/` (módulo Casa).
+- [ ] Probarla en local con aparatos simulados: añade `CASA_FAKE=1` al `gastos/backend/.env`,
+      arranca y en **Ajustes → Casa → Aparatos simulados → Conectar**.
+- [ ] Mandar las **fotos o modelos** de lavadora, lavavajillas, tele y equipo de música: con eso
+      se añade el proveedor real de cada marca (spec Q-001).
+- [ ] En Vercel, `CASA_ENCRYPTION_KEY` (Fase 4B) antes de conectar aparatos reales.
 
 ## Fase 9 — Mejoras para más adelante
 
-- [ ] Presupuestos por categoría con aviso al pasarte.
+- [x] ✅ Presupuestos por categoría con aviso al pasarte.
 - [ ] Editar reglas aprendidas (ver/borrar qué comercio va a qué categoría).
 - [ ] Notificaciones push de pendientes al final del día.
 - [ ] Exportar a Excel/CSV.

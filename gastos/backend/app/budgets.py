@@ -165,9 +165,13 @@ def check_and_notify(session: Session, today: date | None = None) -> list[dict]:
 
 
 def check_in_background() -> None:
-    """Para FastAPI BackgroundTasks / el bucle de sincronización: su propia sesión, sin lanzar."""
+    """Revisa los límites tras un cambio: su propia sesión y sin lanzar nunca (un aviso fallido
+    no debe romper lo que acabas de hacer). Se llama DENTRO de la petición: en Vercel no hay
+    garantía de que algo siga ejecutándose después de responder."""
     try:
         with SessionLocal() as session:
+            if not session.query(db.Category.id).filter(db.Category.budget_mode != "").first():
+                return  # sin ningún límite puesto no hay nada que revisar (ahorra consultas)
             check_and_notify(session)
     except Exception as e:
         log.warning("Revisión de presupuestos fallida: %s", e)

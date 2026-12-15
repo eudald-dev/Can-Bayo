@@ -28,6 +28,10 @@ export class ApiService {
     );
   }
 
+  casaStatus() {
+    return this.http.get<import('./models').CasaStatus>(`${BASE}/casa/status`);
+  }
+
   // Dashboard
   dashboard(desde?: string, hasta?: string): Observable<Dashboard> {
     let q = '';

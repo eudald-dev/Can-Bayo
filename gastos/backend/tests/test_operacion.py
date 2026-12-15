@@ -145,7 +145,10 @@ def _eb_account(s, last_synced=None):
     return acc
 
 
-def _txn(ref, amount, status="BOOK", day="2026-12-01", desc="Café"):
+def _txn(ref, amount, status="BOOK", day=None, desc="Café"):
+    from datetime import date
+
+    day = day or date.today().isoformat()  # relativa a hoy: la sync solo repasa los últimos días
     t = {"transaction_amount": {"amount": str(abs(amount)), "currency": "EUR"},
          "credit_debit_indicator": "DBIT" if amount < 0 else "CRDT", "status": status,
          "booking_date": day, "remittance_information": [desc]}

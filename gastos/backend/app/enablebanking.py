@@ -43,13 +43,17 @@ class EnableBankingClient:
 
     def _load_key(self) -> str:
         if self._private_key is None:
-            if not settings.enable_private_key_path:
-                raise EnableBankingError("Falta ENABLE_PRIVATE_KEY_PATH en el .env")
-            try:
-                with open(settings.enable_private_key_path, "r", encoding="utf-8") as f:
-                    self._private_key = f.read()
-            except OSError as e:
-                raise EnableBankingError(f"No se pudo leer la clave privada: {e}")
+            if settings.enable_private_key.strip():
+                # Variable de entorno (Vercel): los saltos de línea pueden venir como «\n» literales.
+                self._private_key = settings.enable_private_key.strip().replace("\\n", "\n")
+            elif not settings.enable_private_key_path:
+                raise EnableBankingError("Falta ENABLE_PRIVATE_KEY_PATH (o ENABLE_PRIVATE_KEY) en el .env")
+            else:
+                try:
+                    with open(settings.enable_private_key_path, "r", encoding="utf-8") as f:
+                        self._private_key = f.read()
+                except OSError as e:
+                    raise EnableBankingError(f"No se pudo leer la clave privada: {e}")
         return self._private_key
 
     def _jwt(self) -> str:
@@ -127,7 +131,7 @@ class EnableBankingClient:
             "access": {"valid_until": valid_until.isoformat()},
             "aspsp": {"name": aspsp_name, "country": country},
             "state": state,
-            "redirect_url": settings.enable_redirect_url,
+            "redirect_url": settings.bank_redirect_url,
             "psu_type": "personal",
         }
         resp = self._post("/auth", body)

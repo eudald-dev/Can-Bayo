@@ -39,6 +39,18 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/callback').then((m) => m.CallbackPage),
   },
   {
+    path: 'casa', canActivate: [authGuard], data: { title: 'Casa' },
+    loadComponent: () => import('./pages/casa').then((m) => m.CasaPage),
+  },
+  {
+    path: 'casa/:id', canActivate: [authGuard], data: { title: 'Aparato' },
+    loadComponent: () => import('./pages/aparato').then((m) => m.AparatoPage),
+  },
+  {
+    path: 'panel', canActivate: [authGuard], data: { title: 'Panel' },
+    loadComponent: () => import('./pages/panel').then((m) => m.PanelPage),
+  },
+  {
     path: 'ajustes', canActivate: [authGuard], data: { title: 'Ajustes' },
     loadComponent: () => import('./pages/ajustes').then((m) => m.AjustesPage),
   },

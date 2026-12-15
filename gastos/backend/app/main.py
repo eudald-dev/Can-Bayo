@@ -4,17 +4,20 @@ import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from . import categorization as cat
+from .casa import router as casa_router
+from .casa import service as casa_service
 from .config import get_settings
 from .database import SessionLocal, init_db
 from .routers import (
     auth_router,
     banks,
     budgets_router,
+    cron_router,
     categories,
     dashboard,
     enable_router,
@@ -27,12 +30,18 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if _sin_base_de_datos():
+        # En Vercel sin Supabase no hay dónde guardar nada: la API responde 503 con el motivo
+        # (ver _config_guard) en vez de fallar con un error confuso de SQLite.
+        yield
+        return
     init_db()
     with SessionLocal() as session:
         cat.seed_categories_and_rules(session)
     # Sincronización con el banco cada AUTO_SYNC_HOURS y copia diaria de la base de datos.
     task = None
-    if settings.background_tasks:
+    # En Vercel no hay un proceso permanente: lo programado lo lanza el cron (/api/cron/sync).
+    if settings.background_tasks and not settings.serverless:
         from .sync import background_loop
 
         task = asyncio.create_task(background_loop())
@@ -44,6 +53,21 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Mis Gastos", version="0.1.0", lifespan=lifespan)
+
+def _sin_base_de_datos() -> bool:
+    return settings.serverless and not settings.is_postgres
+
+
+@app.middleware("http")
+async def _config_guard(request: Request, call_next):
+    path = request.url.path
+    if _sin_base_de_datos() and path.startswith("/api/") and path not in ("/api/health", "/api/auth/status"):
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "Falta DATABASE_URL de Supabase: en Vercel no se puede usar SQLite."},
+        )
+    return await call_next(request)
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -59,8 +83,10 @@ app.include_router(transactions.router)
 app.include_router(categories.router)
 app.include_router(dashboard.router)
 app.include_router(budgets_router.router)
+app.include_router(cron_router.router)
 app.include_router(import_router.router)
 app.include_router(enable_router.router)
+app.include_router(casa_router.router)
 
 
 @app.get("/api/health")
@@ -73,6 +99,12 @@ def health():
         "auth_required": settings.auth_required,
         "sincronizacion_automatica_horas": settings.auto_sync_hours if settings.enable_configured else 0,
         "app_compilada": _dist().is_dir(),
+        "cron_configurado": bool(settings.cron_secret),
+        # La URL que hay que registrar en Enable Banking como redirect (no es secreta).
+        "redirect_banco": settings.bank_redirect_url,
+        # Solo en Vercel: lo que falta configurar. Vacío = lista para usar.
+        "pendiente_configurar": settings.config_problems,
+        "casa": casa_service.health(),
     }
 
 

@@ -2,8 +2,11 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../api.service';
 import { AuthService } from '../auth.service';
-import { Category } from '../models';
+import { CasaProvider, CasaStatus, Category } from '../models';
+import { CasaService, casaError } from '../casa.service';
 import { IconComponent } from '../icon';
+import { InstallService } from '../install.service';
+import { PanelService } from '../panel.service';
 import { StoreService, Theme } from '../store.service';
 
 @Component({
@@ -44,6 +47,61 @@ import { StoreService, Theme } from '../store.service';
           <app-icon name="chevron" [size]="20" />
         </a>
       </div>
+
+      <h2>Casa</h2>
+      @if (casaStatus()?.activa === false) {
+        <p class="alert warn"><app-icon name="alert" [size]="20" /><span>{{ casaStatus()!.motivo }}</span></p>
+      }
+      @if (providers() === null) {
+        <div class="skeleton" style="height:64px"></div>
+      } @else if (!providers()!.length) {
+        <p class="alert"><app-icon name="home" [size]="20" /><span>Aún no hay proveedores de aparatos. Se añaden cuando se confirmen las marcas de tus aparatos. Para probar con aparatos simulados en local: <code>CASA_FAKE=1</code> en el <code>.env</code>.</span></p>
+      } @else {
+        <div class="list">
+          @for (p of providers()!; track p.provider) {
+            <div class="item">
+              <span class="avatar muted"><app-icon name="home" [size]="20" [stroke]="1.8" /></span>
+              <div class="item-main">
+                <div class="item-title">{{ p.label }}</div>
+                <div class="item-sub">
+                  @switch (p.status) {
+                    @case ('ok') { Conectado · {{ p.devices }} aparatos }
+                    @case ('caducada') { <span class="badge warn">Caducada</span> Vuelve a conectar }
+                    @case ('error') { <span class="badge danger">Error</span> {{ p.last_error }} }
+                    @default { {{ p.help }} }
+                  }
+                </div>
+              </div>
+              @if (p.status === 'ok') {
+                <button class="btn btn-sm btn-ghost" [disabled]="casaBusy()" (click)="disconnectProvider(p)">Desconectar</button>
+              } @else {
+                <button class="btn btn-sm btn-primary" [disabled]="casaBusy() || p.auth === 'oauth'" (click)="connectProvider(p)">
+                  {{ p.auth === 'oauth' ? 'Pronto' : 'Conectar' }}
+                </button>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      <div class="list panel-item">
+        <button class="item" (click)="startPanel()">
+          <span class="avatar muted"><app-icon name="tv" [size]="20" [stroke]="1.8" /></span>
+          <div class="item-main"><div class="item-title">Modo panel en este dispositivo</div><div class="item-sub">Para la tablet de casa: solo Casa, botones grandes y pantalla encendida. Salir pide un PIN.</div></div>
+          <app-icon name="chevron" [size]="20" />
+        </button>
+      </div>
+
+      <h2>App</h2>
+      @if (install.installed()) {
+        <div class="alert ok"><app-icon name="check" [size]="20" /><div>Instalada en este dispositivo.</div></div>
+      } @else if (install.canInstall()) {
+        <button class="btn btn-primary btn-block" (click)="installApp()"><app-icon name="download" [size]="20" /> Instalar app</button>
+      } @else if (install.ios) {
+        <div class="alert"><app-icon name="download" [size]="20" /><div>En Safari: <b>Compartir → Añadir a pantalla de inicio</b>.</div></div>
+      } @else {
+        <div class="alert"><app-icon name="download" [size]="20" /><div>En Chrome: menú <b>⋮ → Instalar app</b>. Ábrela desde su dirección <b>https://</b> para que se pueda instalar.</div></div>
+      }
 
       <h2>Apariencia</h2>
       <div class="segmented" role="radiogroup" aria-label="Tema">
@@ -93,6 +151,8 @@ import { StoreService, Theme } from '../store.service';
     </div>
   `,
   styles: [`
+    .panel-item { margin-top: 8px; }
+    button.item { width: 100%; text-align: left; background: none; border: 0; font: inherit; color: inherit; }
     .new { display:grid; grid-template-columns:56px 1fr 48px; gap:8px; }
     .emoji { text-align:center; padding:0; font-size:22px; }
     .color { width:48px; height:48px; padding:4px; border:1px solid var(--line); border-radius:var(--r-field); background:var(--surface); }
@@ -103,6 +163,12 @@ export class AjustesPage {
   private router = inject(Router);
   auth = inject(AuthService);
   store = inject(StoreService);
+  install = inject(InstallService);
+  private panel = inject(PanelService);
+  private casa = inject(CasaService);
+  providers = signal<CasaProvider[] | null>(null);
+  casaStatus = signal<CasaStatus | null>(null);
+  casaBusy = signal(false);
   emoji = signal('');
   name = signal('');
   color = signal('#946a46');
@@ -118,7 +184,38 @@ export class AjustesPage {
 
   themeLabel = computed(() => this.themes.find((t) => t.id === this.store.theme())?.label ?? '');
 
-  constructor() { this.store.loadCategories(true); }
+  constructor() {
+    this.store.loadCategories(true);
+    this.loadProviders();
+  }
+
+  private loadProviders() {
+    this.casa.providers().subscribe({ next: (p) => this.providers.set(p), error: () => this.providers.set([]) });
+    this.api.casaStatus().subscribe({ next: (s) => this.casaStatus.set(s), error: () => {} });
+  }
+
+  connectProvider(p: CasaProvider) {
+    let body: Record<string, unknown> = {};
+    if (p.auth === 'token') {
+      const token = prompt(`Token personal de ${p.label}\n\n${p.help}`);
+      if (!token?.trim()) return;
+      body = { token: token.trim() };
+    }
+    this.casaBusy.set(true);
+    this.casa.connect(p.provider, body).subscribe({
+      next: (r) => { this.store.toast(`${p.label} conectado · ${r.devices} aparatos`); this.casa.load(true).catch(() => {}); },
+      error: (e) => this.store.toast(casaError(e)),
+    }).add(() => { this.casaBusy.set(false); this.loadProviders(); });
+  }
+
+  disconnectProvider(p: CasaProvider) {
+    if (!confirm(`¿Desconectar ${p.label}? Sus aparatos dejarán de aparecer en Casa.`)) return;
+    this.casaBusy.set(true);
+    this.casa.disconnect(p.provider).subscribe({
+      next: () => { this.store.toast(`${p.label} desconectado`); this.casa.load(false).catch(() => {}); },
+      error: (e) => this.store.toast(casaError(e)),
+    }).add(() => { this.casaBusy.set(false); this.loadProviders(); });
+  }
 
   add() {
     const name = this.name().trim();
@@ -144,6 +241,19 @@ export class AjustesPage {
       },
       error: (e) => this.store.toast(e?.error?.detail || 'No se pudo eliminar'),
     });
+  }
+
+  async startPanel() {
+    const pin = prompt('Elige un PIN de 4 cifras para salir del modo panel');
+    if (pin === null) return;
+    if (!/^\d{4}$/.test(pin.trim())) { this.store.toast('El PIN tiene que tener 4 cifras'); return; }
+    if (prompt('Repite el PIN')?.trim() !== pin.trim()) { this.store.toast('Los PIN no coinciden'); return; }
+    await this.panel.enable(pin.trim());
+    this.router.navigate(['/panel']);
+  }
+
+  async installApp() {
+    if (await this.install.install()) this.store.toast('App instalada');
   }
 
   logout() {

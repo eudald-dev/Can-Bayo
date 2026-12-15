@@ -11,6 +11,16 @@ Idioma del producto y de los comentarios: **español**.
 - **Frontend:** Angular 20 (standalone components + signals, control flow `@if`/`@for`).
 - **Datos bancarios:** Enable Banking (conector principal) y GoCardless (alternativo).
 
+## Casa (módulo nuevo, spec en `docs/spec/`)
+- Backend `app/casa/`: `router.py` (/api/casa), `service.py` (reglas RN-005 inicio remoto, RN-007 nunca
+  asumir éxito, historial), `crypto.py` (tokens de fabricantes cifrados con Fernet, `CASA_ENCRYPTION_KEY`),
+  `providers/` (interfaz `base.py`, registro en `__init__.py`, simulado `fake.py` con `CASA_FAKE=1`).
+  Tablas `provider_connections`, `devices`, `device_commands`, `scenes` en `database.py`.
+- Frontend: `casa.service.ts` (sondeo cada 15 s solo con la pantalla visible, envío y confirmación de
+  órdenes), `pages/casa.ts`, `pages/aparato.ts`, sección Casa en `pages/ajustes.ts`. Pestaña Casa en la
+  barra (Mes a mes pasa a la barra lateral y a Ajustes).
+- Un proveedor real = un archivo en `app/casa/providers/` que implementa `Provider` + registrarlo.
+
 ## Estructura
 ```
 gastos/
@@ -204,3 +214,24 @@ La lista completa para ponerla en marcha está en **`PUESTA_EN_MARCHA.md`** (lo 
 2. **HTTPS para el móvil** (p. ej. `tailscale serve`): sin él no hay service worker en el
    teléfono y los avisos de presupuesto solo llegan al ordenador (localhost).
 3. Más adelante: Supabase + hosting.
+
+<!-- spec-proyecto:inicio -->
+## Especificación del proyecto (fuente de verdad)
+
+Este proyecto ya no es solo Mis Gastos: es **App Vida · Casa y Gastos** (módulos Gastos, Núcleo y Casa). Lo que diga la spec manda sobre la hoja de ruta de arriba.
+
+Toda la documentación funcional y técnica está en `gastos/docs/spec/` y manda sobre cualquier suposición.
+
+**Antes de implementar**
+1. Lee `gastos/docs/spec/README.md`.
+2. Localiza la tarea en `gastos/docs/spec/08-plan.md` y lee cada ID que cita en **Cubre** (búscalo en `gastos/docs/spec/`), además de las RN y RNF que esos IDs mencionen.
+3. Respeta el stack, la estructura y las convenciones de `gastos/docs/spec/03-arquitectura.md` y los ADR de `gastos/docs/spec/adr/`.
+
+**Mientras trabajas**
+- Se trabaja por tareas `T-xxx`. "Siguiente tarea" = la primera `pendiente` cuyas dependencias estén todas `hecha`.
+- Al empezar, pon la tarea en `en curso`. Al terminar y cumplir sus criterios de hecho, márcalos `[x]` y pon `hecha`.
+- Commits con el ID de tarea: `feat(modulo): descripción (T-xxx)`.
+- Si la spec es ambigua, se contradice o el código necesita algo distinto: **para y pregunta**, proponiendo el cambio concreto en la spec. No te desvíes en silencio ni añadas funcionalidad que no esté especificada.
+- Si al implementar se concreta algo nuevo (un campo, un endpoint, un código de error), actualiza el documento de la spec correspondiente en el mismo commit.
+- Al cerrar una tarea, valida la spec: `python gastos/docs/spec/_tools/validate_spec.py gastos --matriz`
+<!-- spec-proyecto:fin -->

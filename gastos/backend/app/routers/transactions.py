@@ -1,6 +1,6 @@
 from datetime import date
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from .. import budgets
@@ -64,7 +64,7 @@ def similares(txn_id: int, session: Session = Depends(get_db)):
 
 
 @router.post("/mover-comercio")
-def mover_comercio(body: schemas.MoveMerchantIn, tasks: BackgroundTasks, session: Session = Depends(get_db)):
+def mover_comercio(body: schemas.MoveMerchantIn, session: Session = Depends(get_db)):
     """Todo lo de un comercio a otra categoría (p. ej. todo «Catering Sol» a «Comida»)."""
     if session.get(db.Category, body.category_id) is None:
         raise HTTPException(status_code=404, detail="Categoría no encontrada")
@@ -73,12 +73,12 @@ def mover_comercio(body: schemas.MoveMerchantIn, tasks: BackgroundTasks, session
     n = cat.move_merchant(session, cat.normalize(body.clave), body.category_id)
     if n == 0:
         raise HTTPException(status_code=404, detail="No hay movimientos de ese comercio")
-    tasks.add_task(budgets.check_in_background)
+    budgets.check_in_background()
     return {"cambiados": n, "comercio": body.clave.title()}
 
 
 @router.post("/{txn_id}/assign", response_model=schemas.TransactionOut)
-def assign(txn_id: int, body: schemas.AssignIn, tasks: BackgroundTasks, session: Session = Depends(get_db)):
+def assign(txn_id: int, body: schemas.AssignIn, session: Session = Depends(get_db)):
     txn = session.get(db.Transaction, txn_id)
     if txn is None:
         raise HTTPException(status_code=404, detail="Movimiento no encontrado")
@@ -94,7 +94,7 @@ def assign(txn_id: int, body: schemas.AssignIn, tasks: BackgroundTasks, session:
         cat.learn_rule(session, txn.counterparty, txn.description, body.category_id, txn.amount)
         # Lo aprendido se aplica ya a los demás pendientes parecidos.
         cat.reclassify_pending(session)
-    tasks.add_task(budgets.check_in_background)  # ¿has cruzado algún límite del mes?
+    budgets.check_in_background()  # ¿has cruzado algún límite del mes? (dentro de la petición)
     session.refresh(txn)
     return txn
 

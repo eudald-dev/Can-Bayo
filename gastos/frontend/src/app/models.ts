@@ -169,3 +169,48 @@ export interface Similar {
   otros: number;
   bizum: boolean; // Bizum a una persona: se clasifica uno a uno
 }
+
+// ---- Casa ----
+export type DeviceKind = 'washer' | 'dishwasher' | 'tv' | 'player';
+export type CommandStatus = 'enviando' | 'confirmada' | 'fallida' | 'no_confirmada';
+
+export interface ProgramOption { id: string; label: string; values: (number | string)[]; default?: number | string; unit?: string; }
+export interface Program { id: string; label: string; duration_min?: number; options: ProgramOption[]; }
+
+export interface DeviceCapabilities {
+  actions: string[];
+  programs?: Program[];
+  finish_at?: boolean;
+  inputs?: string[];
+  power_on_supported?: boolean;
+  outputs?: { id: string; name: string }[];
+  playlists?: { uri: string; name: string }[];
+}
+
+/** Estado normalizado (ver backend/app/casa/providers/base.py). */
+export interface DeviceState {
+  power?: boolean; phase?: 'apagado' | 'listo' | 'programado' | 'en_marcha' | 'pausado' | 'terminado' | 'error';
+  program?: string | null; program_label?: string | null; remaining_min?: number | null;
+  door_open?: boolean; remote_start_allowed?: boolean; finish_at?: string | null;
+  volume?: number; muted?: boolean; input?: string; channel?: number;
+  playing?: boolean; title?: string | null; artist?: string | null; output?: string;
+}
+
+export interface CasaCommand {
+  id: number; device_id: number; device_name: string | null; action: string; params: Record<string, unknown>;
+  source: string; status: CommandStatus; error_code: string | null;
+  requested_at: string | null; confirmed_at: string | null; seconds_to_confirm: number | null;
+}
+
+export interface CasaDevice {
+  id: number; provider: string; kind: DeviceKind; name: string; room: string; online: boolean;
+  notify_finish: boolean; last_seen_at: string | null; state: DeviceState;
+  capabilities?: DeviceCapabilities; last_command?: CasaCommand | null;
+}
+
+export interface CasaProvider {
+  provider: string; label: string; auth: 'none' | 'token' | 'oauth'; help: string;
+  status: 'ok' | 'caducada' | 'error' | null; expires_at: string | null; devices: number; last_error: string | null;
+}
+
+export interface CasaStatus { activa: boolean; motivo: string | null; proveedores: string[]; }

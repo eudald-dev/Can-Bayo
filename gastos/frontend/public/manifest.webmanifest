@@ -38,9 +38,9 @@
       ]
     },
     {
-      "name": "Presupuestos",
-      "short_name": "Límites",
-      "url": "/presupuestos",
+      "name": "Casa",
+      "short_name": "Casa",
+      "url": "/casa",
       "icons": [
         {
           "src": "icon-192.png",

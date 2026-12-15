@@ -19,6 +19,7 @@ import {
 import { SwUpdate } from '@angular/service-worker';
 import { filter } from 'rxjs';
 import { AuthService } from './auth.service';
+import { PanelService } from './panel.service';
 import { IconComponent, IconName } from './icon';
 import { StoreService, timeAgo } from './store.service';
 
@@ -118,23 +119,27 @@ export class App {
   private ringEl = viewChild<ElementRef<SVGCircleElement>>('ring');
   private toastEl = viewChild.required<ElementRef<HTMLElement>>('toast');
 
-  bare = signal(location.pathname.startsWith('/login'));
+  private panel = inject(PanelService);
+  // Sin barras: login y modo panel de la tablet (allí solo se ve Casa).
+  bare = signal(location.pathname.startsWith('/login') || this.panel.active());
   title = signal('');
   scrolled = signal(false);
   private now = signal(Date.now());
   syncLabel = computed(() => (this.now(), timeAgo(this.store.lastSync())));
 
-  // Bancos se usa poco (una vez cada ~90 días): en el móvil vive en Ajustes y su pestaña
-  // es para Mes a mes, que se mira a menudo.
+  // Bancos se usa poco (una vez cada ~90 días): en el móvil vive en Ajustes. Casa tiene pestaña
+  // propia; Mes a mes sigue en la barra lateral y en Ajustes → Control.
   tabs: NavItem[] = [
     { path: '/', label: 'Resumen', icon: 'chart', exact: true },
     { path: '/pendientes', label: 'Pendientes', icon: 'inbox', badge: true },
     { path: '/movimientos', label: 'Movimientos', icon: 'list' },
-    { path: '/evolucion', label: 'Mes a mes', icon: 'calendar' },
+    { path: '/casa', label: 'Casa', icon: 'home' },
     { path: '/ajustes', label: 'Ajustes', icon: 'settings' },
   ];
   desktopNav: NavItem[] = [
-    ...this.tabs.slice(0, 4),
+    ...this.tabs.slice(0, 3),
+    { path: '/evolucion', label: 'Mes a mes', icon: 'calendar' },
+    { path: '/casa', label: 'Casa', icon: 'home' },
     { path: '/presupuestos', label: 'Presupuestos', icon: 'target' },
     { path: '/conexion', label: 'Bancos', icon: 'bank' },
     { path: '/importar', label: 'Importar CSV', icon: 'upload' },
@@ -144,7 +149,9 @@ export class App {
   constructor() {
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe((e) => {
       const url = (e as NavigationEnd).urlAfterRedirects;
-      this.bare.set(url.startsWith('/login'));
+      // Modo panel: fuera de Casa solo se entra con el PIN (se pide al salir del panel).
+      if (this.panel.active() && !this.panel.allows(url)) { this.router.navigateByUrl('/panel'); return; }
+      this.bare.set(url.startsWith('/login') || this.panel.active());
       let r = this.route;
       while (r.firstChild) r = r.firstChild;
       const title = r.snapshot.data['title'] ?? 'Mis Gastos';

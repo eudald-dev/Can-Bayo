@@ -27,11 +27,21 @@ from .config import get_settings
 
 settings = get_settings()
 
-_connect_args = {}
-if settings.database_url.startswith("sqlite"):
-    _connect_args = {"check_same_thread": False}
+def make_engine(url: str):
+    """SQLite en local; Postgres (Supabase) en producción.
 
-engine = create_engine(settings.database_url, connect_args=_connect_args, pool_pre_ping=True)
+    Con Supabase se usa el pooler en modo transacción (puerto 6543), que no admite sentencias
+    preparadas: `prepare_threshold=None` las desactiva en psycopg. Cada instancia serverless
+    guarda como mucho 2 conexiones (el pooler reparte las reales)."""
+    if url.startswith("sqlite"):
+        return create_engine(url, connect_args={"check_same_thread": False}, pool_pre_ping=True)
+    return create_engine(
+        url, connect_args={"prepare_threshold": None}, pool_pre_ping=True,
+        pool_size=2, max_overflow=0, pool_recycle=300,
+    )
+
+
+engine = make_engine(settings.sqlalchemy_url)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 
@@ -99,6 +109,17 @@ class Setting(Base):
 
     key: Mapped[str] = mapped_column(String, primary_key=True)
     value: Mapped[str] = mapped_column(Text, default="")
+
+
+class LoginAttempt(Base):
+    """Intento de contraseña fallido (por IP), para frenar la fuerza bruta aunque haya muchas
+    instancias serverless: el recuento vive en la base de datos, no en memoria."""
+
+    __tablename__ = "login_attempts"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    ip: Mapped[str] = mapped_column(String, index=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
 
 
 class PushSubscription(Base):
@@ -177,6 +198,75 @@ class AuthState(Base):
     state: Mapped[str] = mapped_column(String, primary_key=True)
     aspsp_name: Mapped[str] = mapped_column(String, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    # Para qué es: "eb" (banco) o "casa:<proveedor>" (OAuth de un fabricante o de la música).
+    purpose: Mapped[str] = mapped_column(String, default="eb")
+
+
+# ---------------------------------------------------------------------------
+# Casa: proveedores (fabricantes / música), aparatos, órdenes y escenas.
+# Los JSON se guardan como texto para que valga igual en SQLite y en Postgres.
+# ---------------------------------------------------------------------------
+class ProviderConnection(Base):
+    """Conexión con un fabricante o servicio. Las credenciales van CIFRADAS (casa/crypto.py)."""
+
+    __tablename__ = "provider_connections"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    provider: Mapped[str] = mapped_column(String, unique=True)
+    status: Mapped[str] = mapped_column(String, default="ok")  # ok | caducada | error
+    credentials_enc: Mapped[str] = mapped_column(Text, default="")
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class Device(Base):
+    """Aparato descubierto en un proveedor, con su último estado normalizado."""
+
+    __tablename__ = "devices"
+    __table_args__ = (UniqueConstraint("provider", "external_id", name="uq_device_provider_ext"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    provider: Mapped[str] = mapped_column(String, index=True)
+    external_id: Mapped[str] = mapped_column(String)
+    kind: Mapped[str] = mapped_column(String)  # washer | dishwasher | tv | player
+    name: Mapped[str] = mapped_column(String, default="")
+    room: Mapped[str] = mapped_column(String, default="")
+    capabilities: Mapped[str] = mapped_column(Text, default="{}")
+    last_state: Mapped[str] = mapped_column(Text, default="{}")
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    online: Mapped[bool] = mapped_column(Boolean, default=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    notify_finish: Mapped[bool] = mapped_column(Boolean, default=True)
+    sort_order: Mapped[int] = mapped_column(default=0)
+
+
+class DeviceCommand(Base):
+    """Orden enviada a un aparato (historial y confirmación: nunca se asume éxito)."""
+
+    __tablename__ = "device_commands"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), index=True)
+    action: Mapped[str] = mapped_column(String)
+    params: Mapped[str] = mapped_column(Text, default="{}")
+    source: Mapped[str] = mapped_column(String, default="app")  # app | panel | escena
+    scene_id: Mapped[int | None] = mapped_column(nullable=True)
+    status: Mapped[str] = mapped_column(String, default="enviando")  # enviando|confirmada|fallida|no_confirmada
+    error_code: Mapped[str] = mapped_column(String, default="")
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Scene(Base):
+    __tablename__ = "scenes"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String)
+    icon: Mapped[str] = mapped_column(String, default="")
+    steps: Mapped[str] = mapped_column(Text, default="[]")
+    sort_order: Mapped[int] = mapped_column(default=0)
 
 
 def _ensure_columns() -> list[str]:

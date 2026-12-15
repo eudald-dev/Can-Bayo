@@ -166,17 +166,21 @@ La app es de un solo usuario (tú). Para protegerla:
 > Para varios usuarios o login con Google, el siguiente paso sería **Supabase Auth**;
 > esta base ya deja el backend preparado para verificar tokens.
 
-## Producción con Supabase
+## Producción (Vercel + Supabase, gratis)
 
-1. Crea un proyecto en <https://supabase.com>.
-2. **Project Settings → Database → Connection string (URI)**. En el `.env` del backend:
-   ```
-   DATABASE_URL=postgresql+psycopg://postgres:TU_PASSWORD@db.xxxx.supabase.co:5432/postgres
-   ```
-3. Las tablas se crean solas al arrancar el backend (`SQLAlchemy create_all`).
+Guía paso a paso en **`PUESTA_EN_MARCHA.md` → Fase 4B**. En resumen:
 
-> ⚠️ Son datos bancarios: no publiques el `.env`, usa HTTPS y, si lo despliegas, protégelo
-> con autenticación (p. ej. Supabase Auth) antes de exponerlo a internet.
+1. Proyecto en Supabase; su cadena **Transaction pooler** (puerto 6543) es `DATABASE_URL`.
+   `migrate_to_postgres.py` copia tu `gastos.db` local.
+2. Proyecto en Vercel con el preset **Services** (lee `vercel.json`: servicio `web` estático +
+   servicio `api` FastAPI, cron diario a `/api/cron/sync`).
+3. Variables de entorno: `DATABASE_URL`, `APP_PASSWORD`, `JWT_SECRET`, `CRON_SECRET`,
+   `ENABLE_APPLICATION_ID`, `ENABLE_PRIVATE_KEY` (contenido del `.pem`), `PUSH_CONTACT`.
+4. `npx vercel --prod` desde `gastos/` y comprobar `/api/health` → `pendiente_configurar: []`.
+
+Salvaguardas: en Vercel la API responde `503` sin `APP_PASSWORD` o sin `DATABASE_URL` de
+Postgres (nunca queda abierta ni intenta usar SQLite); la vuelta del banco se deduce del
+dominio de producción.
 
 ## Estructura
 

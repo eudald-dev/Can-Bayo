@@ -1,0 +1,20 @@
+# Lo que NUNCA se sube a Vercel al desplegar con `npx vercel --prod` desde esta carpeta.
+# Vercel sube todo lo que no esté aquí (no mira .gitignore). Secretos y datos personales:
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/*.key
+**/*.db
+**/*.db-*
+backend/backups/
+# Entornos, cachés y compilados locales (Vercel instala y compila por su cuenta):
+**/.venv/
+**/venv/
+**/__pycache__/
+**/.pytest_cache/
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+# Documentación (no hace falta para la app publicada):
+docs/

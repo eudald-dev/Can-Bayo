@@ -10,7 +10,7 @@ export const THEME_COLOR = { dark: '#0f100d', light: '#eeefe9' } as const;
 
 /** Claves de la caché que se guardan en el dispositivo para pintar al instante al abrir la app.
  *  Solo datos pequeños; las listas largas de Movimientos se quedan en memoria. */
-const PERSIST = /^(dash:|recent$|mensual$|pend$|consents|accounts$|cats$)/;
+const PERSIST = /^(dash:|recent$|mensual$|pend$|consents|accounts$|cats$|casa$)/;
 const STORAGE_KEY = 'swr:v1';
 
 /** Estado compartido: categorías, pendientes, caché de pantallas, avisos y tema. */

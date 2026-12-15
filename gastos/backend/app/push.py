@@ -17,7 +17,6 @@ import logging
 import os
 import struct
 import time
-from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
@@ -26,6 +25,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import database as db
@@ -70,20 +70,43 @@ def encrypt(payload: bytes, p256dh: str, auth: str, *, salt: bytes | None = None
 # ---------------------------------------------------------------------------
 # VAPID: la identidad de este servidor ante los servicios de push
 # ---------------------------------------------------------------------------
-def _key_path() -> Path:
-    return Path(get_settings().vapid_private_key_path)
+VAPID_SETTING = "vapid_private_pem"
+_vapid_cache: ec.EllipticCurvePrivateKey | None = None
+
+
+def _load(pem: str) -> ec.EllipticCurvePrivateKey:
+    key = serialization.load_pem_private_key(pem.encode(), password=None)
+    assert isinstance(key, ec.EllipticCurvePrivateKey)
+    return key
 
 
 def vapid_key() -> ec.EllipticCurvePrivateKey:
-    path = _key_path()
-    if path.is_file():
-        key = serialization.load_pem_private_key(path.read_bytes(), password=None)
-        assert isinstance(key, ec.EllipticCurvePrivateKey)
-        return key
-    key = ec.generate_private_key(ec.SECP256R1())
-    path.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                                       serialization.NoEncryption()))
-    return key
+    """La identidad de este servidor ante los servicios de push.
+
+    Se guarda en la base de datos (tabla settings): en Vercel no hay disco persistente y, si la
+    clave cambiara, los dispositivos ya suscritos dejarían de recibir avisos. Se crea sola la
+    primera vez."""
+    global _vapid_cache
+    if _vapid_cache is not None:
+        return _vapid_cache
+    db.Base.metadata.create_all(db.engine, tables=[db.Setting.__table__])
+    with db.SessionLocal() as session:
+        row = session.get(db.Setting, VAPID_SETTING)
+        if row is None or not row.value:
+            pem = ec.generate_private_key(ec.SECP256R1()).private_bytes(
+                serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption()).decode()
+            try:
+                session.add(db.Setting(key=VAPID_SETTING, value=pem))
+                session.commit()
+            except IntegrityError:  # otra instancia la creó a la vez: se usa la suya
+                session.rollback()
+                row = session.get(db.Setting, VAPID_SETTING)
+                pem = row.value
+        else:
+            pem = row.value
+    _vapid_cache = _load(pem)
+    return _vapid_cache
 
 
 def public_key() -> str:
