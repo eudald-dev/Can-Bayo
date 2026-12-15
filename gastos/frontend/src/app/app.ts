@@ -200,12 +200,34 @@ export class App {
     }
   }
 
-  /** Con el service worker (versión compilada), avisa cuando hay una versión nueva lista. */
+  /** Actualización automática (versión compilada con service worker). Busca versión nueva al
+   *  abrir, al volver a la app y cada 30 min. Si llega al abrirla, recarga al momento; si
+   *  estás usándola, espera a que salgas y vuelvas para no cortarte a mitad de algo. */
   private watchUpdates() {
     const sw = inject(SwUpdate);
     if (!sw.isEnabled) return;
-    sw.versionUpdates.pipe(filter((e) => e.type === 'VERSION_READY')).subscribe(() =>
-      this.store.toast('Versión nueva lista', { label: 'Recargar', run: () => document.location.reload() }));
+    const opened = Date.now();
+    let ready = false;
+    const apply = () => sw.activateUpdate().then(() => document.location.reload()).catch(() => document.location.reload());
+    const busy = () => !!document.querySelector('dialog[open]') || document.activeElement?.matches('input, textarea, select');
+    const check = () => sw.checkForUpdate().catch(() => false);
+
+    sw.versionUpdates.pipe(filter((e) => e.type === 'VERSION_READY')).subscribe(() => {
+      ready = true;
+      if (Date.now() - opened < 15000 && !busy()) {
+        this.store.toast('Actualizando a la versión nueva…');
+        setTimeout(apply, 600);
+      }
+    });
+    // Si la copia guardada está rota, se recarga desde la red.
+    sw.unrecoverable.subscribe(() => document.location.reload());
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden' && ready) apply();       // al salir: ya estará al volver
+      else if (document.visibilityState === 'visible') check();
+    });
+    check();
+    setInterval(check, 30 * 60 * 1000);
   }
 
   /** Scroll y gesto de actualizar con listeners nativos y pasivos: no bloquean el scroll.

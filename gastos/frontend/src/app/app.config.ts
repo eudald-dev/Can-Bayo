@@ -58,7 +58,7 @@ export const appConfig: ApplicationConfig = {
     // App instalable que arranca al instante y sin red (solo en la versión compilada).
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),
-      registrationStrategy: 'registerWhenStable:30000',
+      registrationStrategy: 'registerImmediately',
     }),
   ],
 };
