@@ -19,63 +19,210 @@ from sqlalchemy.orm import Session
 from . import database as db
 
 # ---------------------------------------------------------------------------
-# Categorías por defecto (se crean la primera vez). Puedes editarlas luego.
+# Catálogo de categorías y reglas por defecto. Pensado para España.
+# Se crea la primera vez y, cuando cambia CATALOG_VERSION, se añaden al arrancar las
+# categorías que falten y se rehacen las reglas por defecto (las tuyas no se tocan).
 # ---------------------------------------------------------------------------
+CATALOG_VERSION = "2026-12-15"
+
 DEFAULT_CATEGORIES: list[dict] = [
-    {"name": "Supermercado", "emoji": "🛒", "color": "#4CAF50", "kind": "gasto"},
-    {"name": "Restaurantes y bares", "emoji": "🍽️", "color": "#FF7043", "kind": "gasto"},
-    {"name": "Transporte", "emoji": "🚇", "color": "#42A5F5", "kind": "gasto"},
-    {"name": "Combustible", "emoji": "⛽", "color": "#8D6E63", "kind": "gasto"},
-    {"name": "Vivienda y suministros", "emoji": "🏠", "color": "#5C6BC0", "kind": "gasto"},
-    {"name": "Telefonía e internet", "emoji": "📱", "color": "#26C6DA", "kind": "gasto"},
-    {"name": "Suscripciones", "emoji": "🔁", "color": "#AB47BC", "kind": "gasto"},
-    {"name": "Compras y ropa", "emoji": "🛍️", "color": "#EC407A", "kind": "gasto"},
-    {"name": "Salud y farmacia", "emoji": "💊", "color": "#EF5350", "kind": "gasto"},
-    {"name": "Ocio y cultura", "emoji": "🎬", "color": "#FFCA28", "kind": "gasto"},
-    {"name": "Cajero / Efectivo", "emoji": "💵", "color": "#78909C", "kind": "gasto"},
-    {"name": "Comisiones e intereses", "emoji": "🏦", "color": "#90A4AE", "kind": "gasto"},
-    {"name": "Nómina / Ingresos", "emoji": "💰", "color": "#66BB6A", "kind": "ingreso"},
-    {"name": "Transferencias", "emoji": "↔️", "color": "#BDBDBD", "kind": "gasto"},
-    {"name": "Otros", "emoji": "❓", "color": "#9E9E9E", "kind": "gasto"},
+    # Gastos del día a día
+    {"name": "Supermercado", "emoji": "🛒", "color": "#22C55E", "kind": "gasto"},
+    {"name": "Restaurantes y bares", "emoji": "🍽️", "color": "#F97316", "kind": "gasto"},
+    {"name": "Comida a domicilio", "emoji": "🛵", "color": "#FB923C", "kind": "gasto"},
+    {"name": "Fiestas", "emoji": "🎉", "color": "#D946EF", "kind": "gasto"},
+    {"name": "Tabaco", "emoji": "🚬", "color": "#A16207", "kind": "gasto"},
+    {"name": "Transporte", "emoji": "🚇", "color": "#3B82F6", "kind": "gasto"},
+    {"name": "Combustible", "emoji": "⛽", "color": "#78716C", "kind": "gasto"},
+    # Casa y fijos
+    {"name": "Vivienda y suministros", "emoji": "🏠", "color": "#6366F1", "kind": "gasto"},
+    {"name": "Telefonía e internet", "emoji": "📱", "color": "#06B6D4", "kind": "gasto"},
+    {"name": "Suscripciones", "emoji": "🔁", "color": "#A855F7", "kind": "gasto"},
+    {"name": "Tecnología y software", "emoji": "💻", "color": "#0EA5E9", "kind": "gasto"},
+    {"name": "Seguros", "emoji": "🛡️", "color": "#64748B", "kind": "gasto"},
+    {"name": "Impuestos y tasas", "emoji": "🏛️", "color": "#475569", "kind": "gasto"},
+    # Personal
+    {"name": "Compras y ropa", "emoji": "🛍️", "color": "#EC4899", "kind": "gasto"},
+    {"name": "Hogar", "emoji": "🛋️", "color": "#8B5CF6", "kind": "gasto"},
+    {"name": "Salud y farmacia", "emoji": "💊", "color": "#EF4444", "kind": "gasto"},
+    {"name": "Cuidado personal", "emoji": "💈", "color": "#F472B6", "kind": "gasto"},
+    {"name": "Gimnasio y deporte", "emoji": "🏋️", "color": "#10B981", "kind": "gasto"},
+    {"name": "Ocio y cultura", "emoji": "🎬", "color": "#EAB308", "kind": "gasto"},
+    {"name": "Viajes", "emoji": "✈️", "color": "#14B8A6", "kind": "gasto"},
+    {"name": "Formación", "emoji": "📚", "color": "#84CC16", "kind": "gasto"},
+    {"name": "Regalos", "emoji": "🎁", "color": "#F43F5E", "kind": "gasto"},
+    {"name": "Apuestas y juego", "emoji": "🎰", "color": "#DC2626", "kind": "gasto"},
+    # Dinero
+    {"name": "Cajero / Efectivo", "emoji": "💵", "color": "#94A3B8", "kind": "gasto"},
+    {"name": "Comisiones e intereses", "emoji": "🏦", "color": "#94A3B8", "kind": "gasto"},
+    {"name": "Transferencias", "emoji": "↔️", "color": "#A1A1AA", "kind": "gasto"},
+    {"name": "Otros", "emoji": "❓", "color": "#9CA3AF", "kind": "gasto"},
+    # Entradas
+    {"name": "Nómina / Ingresos", "emoji": "💰", "color": "#16A34A", "kind": "ingreso"},
+    {"name": "Bizum y reembolsos", "emoji": "↩️", "color": "#4ADE80", "kind": "ingreso"},
+    # No cuentan ni como gasto ni como ingreso
+    {"name": "Entre mis cuentas", "emoji": "🔄", "color": "#CBD5E1", "kind": "traspaso"},
+    {"name": "Ahorro e inversión", "emoji": "📈", "color": "#0D9488", "kind": "traspaso"},
 ]
 
-# Reglas por defecto: (categoría, [palabras clave]). Pensadas para España.
+# Reglas por defecto: (categoría, [palabras clave]). Buscan palabras enteras en el concepto
+# y el comercio, sin acentos ni mayúsculas. Las categorías más concretas van con más
+# prioridad (SPECIFIC) para ganar a las genéricas.
 DEFAULT_RULES: list[tuple[str, list[str]]] = [
-    ("Supermercado", ["mercadona", "carrefour", "lidl", "dia ", "consum", "alcampo",
-                       "eroski", "aldi", "supercor", "el corte ingles supe", "bonpreu",
-                       "condis", "caprabo", "ahorramas", "supermercado"]),
-    ("Restaurantes y bares", ["restaurante", "restaurant", "bar ", "cafeteria", "cafe ", "glovo",
-                              "just eat", "uber eats", "uber *eats", "mcdonald", "burger king", "kfc",
-                              "telepizza", "dominos", "starbucks", "pizzeria", "taberna",
-                              "braseria", "kebab", "doner"]),
-    ("Transporte", ["uber", "cabify", "taxi", "renfe", "metro", "emt", "tmb", "fgc",
-                    "bus ", "alsa", "blablacar", "parking", "aparcamiento", "bicing"]),
-    ("Combustible", ["repsol", "cepsa", "galp", "bp ", "shell", "petronor", "gasolinera",
-                     "carburante", "estacion de servicio"]),
-    ("Vivienda y suministros", ["endesa", "iberdrola", "naturgy", "holaluz", "aigues",
-                                "canal de isabel", "agua", "luz ", "gas natural",
-                                "alquiler", "comunidad de propietarios", "seguro hogar"]),
-    ("Telefonía e internet", ["movistar", "telefonica", "vodafone", "orange", "yoigo", "masmovil",
-                              "pepephone", "digi", "o2 ", "jazztel", "lowi"]),
-    ("Suscripciones", ["netflix", "spotify", "hbo", "disney", "amazon prime", "youtube premium",
-                       "apple.com/bill", "icloud", "google storage", "dropbox", "notion",
-                       "openai", "chatgpt", "github", "patreon", "twitch"]),
-    ("Compras y ropa", ["amazon", "aliexpress", "zara", "pull&bear", "bershka", "mango",
-                        "decathlon", "primark", "el corte ingles", "mediamarkt", "pccomponentes",
-                        "ikea", "leroy merlin"]),
-    ("Salud y farmacia", ["farmacia", "parafarmacia", "clinica", "dentista", "hospital",
-                          "sanitas", "adeslas", "dkv ", "optica"]),
-    ("Ocio y cultura", ["cine", "cinesa", "yelmo", "teatro", "museo", "fnac", "casa del libro",
-                        "steam", "playstation", "nintendo", "concierto", "entradas"]),
-    ("Cajero / Efectivo", ["cajero", "reintegro", "retirada efectivo", "atm", "disposicion efectivo"]),
-    ("Comisiones e intereses", ["comision", "comisión", "intereses", "mantenimiento cuenta",
-                                "cuota tarjeta"]),
-    ("Nómina / Ingresos", ["nomina", "nómina", "salario", "transferencia recibida",
-                           "abono", "devolucion", "ingreso"]),
+    ("Supermercado", ["mercadona", "carrefour", "lidl", "dia", "supermercados dia", "consum", "alcampo",
+                      "eroski", "aldi", "supercor", "hipercor", "bonpreu", "bon preu", "condis", "caprabo",
+                      "ahorramas", "supermercado", "supermercat", "esclat", "spar", "coviran", "family cash",
+                      "bonarea", "ametller origen", "veritas", "sorli", "plusfresc", "carrefour express",
+                      "el corte ingles supermercado", "lupa", "masymas", "froiz", "gadis", "simply", "fruteria",
+                      "carniceria", "panaderia", "forn", "fleca", "pescaderia"]),
+    ("Restaurantes y bares", ["restaurante", "restaurant", "bar", "cafeteria", "cafe", "mcdonald", "mcdonalds",
+                              "burger king", "kfc", "telepizza", "dominos", "starbucks", "pizzeria", "taberna",
+                              "braseria", "kebab", "doner", "foster", "goiko", "100 montaditos", "tgb",
+                              "vips", "ginos", "udon", "sushi", "tapas", "cerveceria", "granja", "brunch",
+                              "taqueria", "pans company", "rodilla", "five guys", "taco bell", "popeyes",
+                              "tim hortons", "costa coffee", "la tagliatella", "frankfurt", "bodega", "llaollao"]),
+    ("Comida a domicilio", ["glovo", "just eat", "justeat", "uber eats", "uber *eats", "ubereats", "deliveroo", "too good to go"]),
+    ("Fiestas", ["discoteca", "disco", "pub", "cocteleria", "cocktail", "nightclub", "sala apolo",
+                 "razzmatazz", "opium", "pacha", "sutton", "shoko", "otto zutz", "bling bling",
+                 "catwalk", "marula", "jamboree", "elrow", "xceed", "fourvenues", "ticketfiesta",
+                 "copas", "fiesta", "festa", "boite"]),
+    ("Tabaco", ["estanco", "estanc", "tabacos", "tabac", "tabaco", "expendeduria", "expend", "expendiduria",
+                "vapeo", "vaper", "iqos", "logista"]),
+    ("Transporte", ["uber", "cabify", "bolt", "freenow", "free now", "taxi", "renfe", "rodalies", "metro", "emt",
+                    "tmb", "fgc", "tram", "bus", "alsa", "blablacar", "bicing", "ouigo", "iryo", "moventis",
+                    "sagales", "t-casual", "t casual", "t-usual", "parking", "aparcamiento", "saba",
+                    "empark", "telpark", "bsm", "autopista", "peaje", "via-t", "via t", "acciona", "cooltra",
+                    "yego", "lime", "voi"]),
+    ("Combustible", ["repsol", "cepsa", "moeve", "galp", "bp", "shell", "petronor", "gasolinera", "carburante",
+                     "estacion de servicio", "ballenoil", "plenoil", "petroprix", "bonarea gasolinera", "avia",
+                     "esclatoil", "meroil", "ionity", "tesla supercharger"]),
+    ("Vivienda y suministros", ["endesa", "iberdrola", "naturgy", "holaluz", "aigues", "aigues de barcelona",
+                                "canal de isabel", "agbar", "agua", "gas natural", "totalenergies", "octopus",
+                                "som energia", "factor energia", "repsol luz", "alquiler", "lloguer", "arrendamiento",
+                                "comunidad de propietarios", "comunitat", "fincas", "inmobiliaria", "hipoteca"]),
+    ("Telefonía e internet", ["movistar", "telefonica", "vodafone", "orange", "yoigo", "masmovil", "pepephone",
+                              "digi", "o2", "jazztel", "lowi", "simyo", "finetwork", "avatel", "adamo", "parlem"]),
+    ("Suscripciones", ["netflix", "spotify", "hbo", "disney", "disney plus", "amazon prime", "prime video",
+                       "primevideo", "youtube premium", "youtube", "apple.com/bill", "apple com bill", "icloud",
+                       "apple music", "apple tv", "google one", "google storage", "dropbox", "patreon", "twitch",
+                       "dazn", "movistar plus", "filmin", "skyshowtime", "crunchyroll", "audible", "kindle unlimited",
+                       "tidal", "deezer", "duolingo", "onlyfans", "xbox game pass", "playstation plus", "ps plus",
+                       "nintendo online", "tinder", "bumble", "hinge"]),
+    ("Tecnología y software", ["openai", "chatgpt", "anthropic", "claude.ai", "claude", "github", "vercel",
+                               "supabase", "cursor", "jetbrains", "aws", "amazon web services", "google cloud",
+                               "gcp", "azure", "microsoft", "digitalocean", "hetzner", "ovh", "namecheap", "godaddy",
+                               "dondominio", "ionos", "hostinger", "cloudflare", "figma", "notion", "canva",
+                               "adobe", "midjourney", "perplexity", "replit", "netlify", "railway",                                "heroku", "n8n", "zapier", "make.com", "elevenlabs", "runway", "copilot",
+                               "apple developer", "google play", "1password", "bitwarden", "nordvpn", "expressvpn",
+                               "proton", "setapp", "raycast"]),
+    ("Seguros", ["seguro", "seguros", "mapfre", "allianz", "axa", "mutua", "mutua madrilena", "linea directa",
+                 "generali", "zurich", "reale", "catalana occidente", "santalucia", "ocaso", "sanitas", "adeslas",
+                 "dkv", "asisa", "cigna", "fiatc"]),
+    ("Impuestos y tasas", ["agencia tributaria", "aeat", "hacienda", "ayuntamiento", "ajuntament", "ibi",
+                           "tasa", "taxa", "dgt", "multa", "seguridad social", "tgss", "autonomos",
+                           "generalitat", "notaria", "registro"]),
+    ("Compras y ropa", ["amazon", "amzn", "amazon marketplace", "aliexpress", "shein", "temu", "zara", "pull&bear",
+                        "pull and bear", "bershka", "stradivarius", "massimo dutti", "mango", "primark", "h&m",                         "uniqlo", "nike", "adidas", "jd sports", "foot locker", "snipes", "el corte ingles",
+                        "mediamarkt", "media markt", "pccomponentes", "fnac", "apple store", "worten", "vinted",
+                        "wallapop", "zalando", "asos", "lefties", "springfield", "cortefiel", "kiabi", "decimas",
+                        "sprinter", "zapateria", "joyeria", "pandora", "tous", "miravia", "ebay"]),
+    ("Hogar", ["ikea", "leroy merlin", "bauhaus", "bricomart", "brico depot", "bricodepot", "ferreteria",
+               "jysk", "maisons du monde", "zara home", "action", "tiger", "flying tiger", "kave home",
+               "conforama", "sklum", "lavanderia", "tintoreria", "drogueria"]),
+    ("Salud y farmacia", ["farmacia", "parafarmacia", "clinica", "dentista", "dental", "hospital",
+                          "optica", "opticalia", "general optica", "multiopticas", "fisioterapia", "fisio",
+                          "psicologo", "veterinario", "laboratorio", "medico", "quiron", "teknon", "doctoralia",
+                          "promofarma", "atida"]),
+    ("Cuidado personal", ["peluqueria", "perruqueria", "barberia", "barber", "barbershop", "estetica", "manicura",
+                          "unas", "depilacion", "druni", "primor", "sephora", "douglas", "rituals", "kiko",
+                          "perfumeria", "if perfumeria", "spa", "masaje", "tattoo", "tatuaje"]),
+    ("Gimnasio y deporte", ["gym", "gimnasio", "gimnas", "fitness", "dir", "basic-fit", "basic fit", "mcfit",
+                            "anytime fitness", "holmes place", "viva gym", "vivagym", "synergym", "altafit",
+                            "fitness park", "crossfit", "padel", "playtomic", "decathlon", "boxeo", "yoga",
+                            "pilates", "piscina", "club de tenis", "nike run", "strava"]),
+    ("Ocio y cultura", ["cine", "cinesa", "yelmo", "ocine", "kinepolis", "teatro", "teatre", "museo", "museu",
+                        "casa del libro", "libreria", "llibreria", "steam", "playstation", "nintendo", "xbox",
+                        "epic games", "riot", "concierto", "entradas", "ticketmaster", "entradas.com",                         "eventbrite", "atrapalo", "bowling", "escape room", "karting", "zoo",
+                        "aquarium", "portaventura", "tibidabo", "camp nou", "spotify tickets", "fever"]),
+    ("Viajes", ["ryanair", "vueling", "iberia", "air europa", "easyjet", "volotea", "wizz", "binter", "lufthansa",
+                "klm", "air france", "booking", "booking.com", "airbnb", "hotel", "hostal", "hostel", "expedia",
+                "edreams", "skyscanner", "trivago", "rumbo", "logitravel", "aena", "aeropuerto", "duty free",
+                "hertz", "avis", "europcar", "sixt", "goldcar", "centauro", "balearia", "trasmediterranea"]),
+    ("Formación", ["udemy", "coursera", "platzi", "domestika", "masterclass", "academia", "autoescuela",
+                   "universidad", "universitat", "uoc", "uned", "matricula", "curso", "escuela", "escola",
+                   "colegio", "linkedin learning", "codecademy", "frontend masters", "egghead", "oreilly"]),
+    ("Regalos", ["regalo", "floristeria", "interflora", "smartbox", "wonderbox", "donacion",
+                 "unicef", "cruz roja", "caritas", "medicos sin fronteras", "gofundme"]),
+    ("Apuestas y juego", ["bet365", "codere", "sportium", "bwin", "william hill", "pokerstars", "luckia",
+                          "betfair", "casino", "casino barcelona", "retabet", "kirolbet", "marca apuestas",
+                          "loterias y apuestas", "loterias", "selae", "bingo", "apuesta", "apuestas",
+                          "tragaperras", "leovegas", "betway", "winamax"]),
+    ("Cajero / Efectivo", ["cajero", "reintegro", "retirada efectivo", "disposicion efectivo", "cash withdrawal",
+                           "atm withdrawal", "retirada en cajero"]),
+    ("Comisiones e intereses", ["comision", "intereses", "mantenimiento cuenta", "cuota tarjeta",
+                                "plan fee", "revolut premium", "revolut plus", "revolut metal", "revolut ultra",
+                                "fx fee", "exchange fee", "cuota mantenimiento", "descubierto"]),
+    ("Nómina / Ingresos", ["nomina", "salario", "sueldo", "salary", "payroll", "paga extra",
+                           "prestacion", "sepe", "pension", "honorarios", "factura cobrada"]),
+    ("Bizum y reembolsos", ["devolucion", "reembolso", "refund", "abono", "reintegro compra", "cashback",
+                            "bizum recibido", "bizum de", "payment from"]),
+    ("Ahorro e inversión", ["trade republic", "myinvestor", "indexa", "indexa capital", "degiro", "interactive brokers",
+                            "ibkr", "etoro", "binance", "coinbase", "kraken", "bit2me", "finizens", "inbestme",
+                            "revolut savings", "savings vault", "hucha", "plan de pensiones", "fondo de inversion",
+                            "deposito", "cuenta ahorro", "to pocket", "from pocket", "pocket", "vault"]),
+    ("Entre mis cuentas", ["top-up", "top up", "topup", "recarga revolut", "revolut", "revolut ltd",
+                           "revolut bank", "transferencia propia", "traspaso propio", "entre cuentas",
+                           "exchanged to", "exchanged from"]),
     # Sin "bizum": los Bizum a personas los clasificas tú, y los pagos a comercios por
     # Bizum se clasifican por el comercio, no por el medio de pago.
-    ("Transferencias", ["transferencia", "traspaso"]),
+    ("Transferencias", ["transferencia", "traspaso", "transfer"]),
 ]
+
+# Categorías concretas: sus reglas ganan a las genéricas («fiesta» antes que «bar»).
+SPECIFIC = {"Comida a domicilio", "Fiestas", "Tabaco", "Tecnología y software", "Apuestas y juego",
+            "Ahorro e inversión", "Entre mis cuentas", "Seguros", "Cuidado personal", "Gimnasio y deporte",
+            "Bizum y reembolsos", "Comisiones e intereses", "Impuestos y tasas", "Hogar", "Viajes"}
+PRIORITY_SPECIFIC = 450
+PRIORITY_DEFAULT = 500
+
+# Código de actividad del comercio (MCC, ISO 18245) que manda el banco con los pagos con
+# tarjeta. Se usa si ninguna regla de texto casa. Rangos inclusivos.
+MCC_RANGES: list[tuple[int, int, str]] = [
+    (3000, 3350, "Viajes"), (3351, 3500, "Viajes"), (3501, 3999, "Viajes"),
+    (4011, 4131, "Transporte"), (4111, 4111, "Transporte"), (4121, 4121, "Transporte"),
+    (4411, 4411, "Viajes"), (4457, 4468, "Ocio y cultura"), (4511, 4582, "Viajes"),
+    (4722, 4722, "Viajes"), (4784, 4784, "Transporte"), (4789, 4789, "Transporte"),
+    (4812, 4816, "Telefonía e internet"), (4899, 4899, "Suscripciones"), (4900, 4900, "Vivienda y suministros"),
+    (5200, 5261, "Hogar"), (5300, 5310, "Supermercado"), (5311, 5311, "Compras y ropa"),
+    (5331, 5331, "Compras y ropa"), (5411, 5411, "Supermercado"), (5422, 5499, "Supermercado"),
+    (5511, 5599, "Transporte"), (5541, 5542, "Combustible"), (5552, 5552, "Combustible"),
+    (5611, 5699, "Compras y ropa"), (5712, 5719, "Hogar"), (5722, 5722, "Hogar"),
+    (5732, 5735, "Compras y ropa"), (5811, 5811, "Restaurantes y bares"), (5812, 5812, "Restaurantes y bares"),
+    (5813, 5813, "Fiestas"), (5814, 5814, "Restaurantes y bares"), (5815, 5818, "Suscripciones"),
+    (5912, 5912, "Salud y farmacia"), (5940, 5941, "Gimnasio y deporte"), (5942, 5943, "Ocio y cultura"),
+    (5944, 5950, "Compras y ropa"), (5992, 5992, "Regalos"), (5993, 5993, "Tabaco"),
+    (5945, 5945, "Ocio y cultura"), (5977, 5977, "Cuidado personal"), (5999, 5999, "Compras y ropa"),
+    (6010, 6011, "Cajero / Efectivo"), (6300, 6399, "Seguros"), (7011, 7012, "Viajes"),
+    (7032, 7033, "Viajes"), (7230, 7230, "Cuidado personal"), (7297, 7298, "Cuidado personal"),
+    (7372, 7372, "Tecnología y software"), (7512, 7519, "Viajes"), (7523, 7523, "Transporte"),
+    (7832, 7841, "Ocio y cultura"), (7922, 7922, "Ocio y cultura"), (7929, 7929, "Fiestas"),
+    (7941, 7941, "Ocio y cultura"), (7991, 7999, "Ocio y cultura"), (7997, 7997, "Gimnasio y deporte"),
+    (7995, 7995, "Apuestas y juego"), (8011, 8099, "Salud y farmacia"), (8211, 8299, "Formación"),
+    (8398, 8398, "Regalos"), (9211, 9399, "Impuestos y tasas"),
+]
+
+
+def mcc_category(mcc: str | None) -> str | None:
+    try:
+        code = int(str(mcc or "").strip())
+    except ValueError:
+        return None
+    # El último rango que casa gana (los concretos van después de los amplios).
+    found = None
+    for lo, hi, name in MCC_RANGES:
+        if lo <= code <= hi:
+            found = name
+    return found
 
 
 def strip_accents(text: str) -> str:
@@ -87,31 +234,63 @@ def normalize(text: str) -> str:
 
 
 def seed_categories_and_rules(session: Session) -> None:
-    """Crea categorías y reglas por defecto si la tabla está vacía."""
+    """Crea las categorías y reglas por defecto y las pone al día cuando cambia el catálogo."""
     if session.query(db.Category).count() == 0:
         for c in DEFAULT_CATEGORIES:
             session.add(db.Category(is_system=True, **c))
         session.flush()
-
-    if session.query(db.Rule).count() == 0:
-        cats = {c.name: c.id for c in session.query(db.Category).all()}
-        for cat_name, keywords in DEFAULT_RULES:
-            cat_id = cats.get(cat_name)
-            if not cat_id:
-                continue
-            for kw in keywords:
-                session.add(
-                    db.Rule(
-                        pattern=normalize(kw),
-                        match_type="word",
-                        field="texto",
-                        category_id=cat_id,
-                        priority=500,  # menor prioridad que las aprendidas (que usan 100)
-                        is_learned=False,
-                    )
-                )
     _upgrade_default_rules(session)
     session.commit()
+    upgrade_catalog(session)
+
+
+def upgrade_catalog(session: Session, force: bool = False) -> bool:
+    """Añade las categorías del catálogo que falten (por nombre) y rehace las reglas por
+    defecto. Tus reglas aprendidas y tus categorías no se tocan. Después reclasifica lo
+    pendiente y lo automático. Solo trabaja si CATALOG_VERSION ha cambiado."""
+    row = session.get(db.Setting, "catalogo")
+    if row is not None and row.value == CATALOG_VERSION and not force:
+        return False
+    existing = {normalize(c.name): c for c in session.query(db.Category).all()}
+    for c in DEFAULT_CATEGORIES:
+        if normalize(c["name"]) not in existing:
+            cat = db.Category(is_system=True, **c)
+            session.add(cat)
+            existing[normalize(c["name"])] = cat
+    session.flush()
+    session.query(db.Rule).filter(db.Rule.is_learned.is_(False)).delete(synchronize_session=False)
+    for cat_name, keywords in DEFAULT_RULES:
+        cat = existing.get(normalize(cat_name))
+        if cat is None:
+            continue
+        prio = PRIORITY_SPECIFIC if cat_name in SPECIFIC else PRIORITY_DEFAULT
+        for kw in dict.fromkeys(normalize(k) for k in keywords):
+            session.add(db.Rule(pattern=kw, match_type="word", field="texto", category_id=cat.id,
+                                priority=prio, is_learned=False))
+    if row is None:
+        session.add(db.Setting(key="catalogo", value=CATALOG_VERSION))
+    else:
+        row.value = CATALOG_VERSION
+    session.commit()
+    # Lo que va a tu nombre es un traspaso aunque lo hubieras clasificado a mano.
+    own = _category_by_name(session, "Entre mis cuentas")
+    if own and owner_names():
+        for t in session.query(db.Transaction).filter(
+            (db.Transaction.category_id.is_(None)) | (db.Transaction.category_id != own)
+        ).all():
+            if is_own_transfer(t.description, t.counterparty):
+                t.category_id, t.status = own, "auto"
+        session.commit()
+    reclassify_auto(session)
+    reclassify_pending(session)
+    return True
+
+
+def _category_by_name(session: Session, name: str) -> int | None:
+    for c in session.query(db.Category).all():
+        if normalize(c.name) == normalize(name):
+            return c.id
+    return None
 
 
 def _upgrade_default_rules(session: Session) -> None:
@@ -121,7 +300,7 @@ def _upgrade_default_rules(session: Session) -> None:
     "bar" y casaba con "Barcelona" (y "dia " con "Lidia"). Ahora buscan palabras enteras.
     Además, "bizum" ya no es una regla: los Bizum a personas los clasificas tú.
     """
-    defaults = session.query(db.Rule).filter(db.Rule.is_learned.is_(False), db.Rule.priority == 500)
+    defaults = session.query(db.Rule).filter(db.Rule.is_learned.is_(False))
     defaults.filter(db.Rule.pattern == "bizum").delete(synchronize_session=False)
     defaults.filter(db.Rule.match_type == "contains").update(
         {db.Rule.match_type: "word"}, synchronize_session=False
@@ -218,14 +397,31 @@ def merchant_key(description: str, counterparty: str = "") -> str:
     return key if len(key) >= 4 else ""
 
 
+def owner_names() -> list[str]:
+    """Tus nombres (OWNER_NAMES): lo que se mueve entre cuentas a tu nombre es un traspaso."""
+    from .config import get_settings
+
+    return [normalize(n) for n in (get_settings().owner_names or "").split(",") if len(normalize(n)) >= 3]
+
+
+def is_own_transfer(description: str, counterparty: str) -> bool:
+    texto = normalize(f"{counterparty} {description}")
+    if re.match(r"^(?:anul\.?\s*)?(?:compra tarj|card payment)", normalize(description)):
+        return False  # un pago con tarjeta nunca es un traspaso, aunque salga tu nombre
+    return any(_word_re(n).search(texto) for n in owner_names())
+
+
 def classify(
-    session: Session, description: str, counterparty: str, amount: float | None = None
+    session: Session, description: str, counterparty: str, amount: float | None = None,
+    mcc: str | None = None,
 ) -> int | None:
     """Devuelve el id de categoría o None si queda pendiente.
 
-    Las reglas se ordenan por prioridad ascendente (100 = aprendidas primero,
-    500 = por defecto después). Los Bizum a personas siempre quedan pendientes.
+    Orden: traspasos a tu nombre → Bizum a personas (pendientes) → reglas por prioridad
+    (100 = aprendidas, 450 = concretas, 500 = generales) → Bizum recibidos → código MCC.
     """
+    if is_own_transfer(description, counterparty):
+        return _category_by_name(session, "Entre mis cuentas")
     if is_personal_bizum(description, counterparty, amount):
         return None
     texto = normalize(f"{counterparty} {description}")
@@ -235,6 +431,12 @@ def classify(
     for rule in rules:
         if _rule_matches(rule, texto, comercio):
             return rule.category_id
+    # Un Bizum que te mandan suele ser tu parte de algo pagado a medias.
+    if amount is not None and amount > 0 and _BIZUM.search(texto):
+        return _category_by_name(session, "Bizum y reembolsos")
+    by_mcc = mcc_category(mcc)
+    if by_mcc:
+        return _category_by_name(session, by_mcc)
     return None
 
 
@@ -317,7 +519,7 @@ def reclassify_pending(session: Session) -> int:
     """
     fixed = 0
     for txn in session.query(db.Transaction).filter(db.Transaction.status == "pendiente").all():
-        category_id = classify(session, txn.description, txn.counterparty, txn.amount)
+        category_id = classify(session, txn.description, txn.counterparty, txn.amount, txn.mcc)
         if category_id is not None:
             txn.category_id = category_id
             txn.status = "auto"
@@ -334,7 +536,7 @@ def reclassify_auto(session: Session) -> int:
     """
     changed = 0
     for txn in session.query(db.Transaction).filter(db.Transaction.status == "auto").all():
-        category_id = classify(session, txn.description, txn.counterparty, txn.amount)
+        category_id = classify(session, txn.description, txn.counterparty, txn.amount, txn.mcc)
         if category_id != txn.category_id:
             txn.category_id = category_id
             txn.status = "pendiente" if category_id is None else "auto"

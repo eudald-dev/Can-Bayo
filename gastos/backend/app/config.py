@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     # Casa (control de aparatos). Clave Fernet para cifrar los tokens de fabricantes en la base de
     # datos (genera una con: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())").
     # En local, si falta, se deriva del secreto de sesión; en Vercel es obligatoria para usar Casa.
+    # Tus nombres tal como salen en el banco, separados por comas. Lo que se mueve entre
+    # cuentas a tu nombre se clasifica en «Entre mis cuentas» (ni gasto ni ingreso).
+    owner_names: str = "eudald"
     casa_encryption_key: str = ""
     # Aparatos simulados (lavadora, lavavajillas, tele y música) para probar sin aparatos reales.
     casa_fake: bool = False

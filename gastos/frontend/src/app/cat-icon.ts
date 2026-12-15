@@ -5,9 +5,19 @@ import { Component, computed, input } from '@angular/core';
 type Glyph =
   | 'cart' | 'food' | 'bus' | 'fuel' | 'home' | 'phone' | 'repeat' | 'bag' | 'health' | 'ticket'
   | 'cash' | 'percent' | 'income' | 'transfer' | 'gift' | 'paw' | 'book' | 'plane' | 'car' | 'sport'
-  | 'shield' | 'kid' | 'game' | 'coffee';
+  | 'shield' | 'kid' | 'game' | 'coffee' | 'drink' | 'smoke' | 'laptop' | 'gov' | 'scissors' | 'refund' | 'trend' | 'sofa';
 
 const RULES: [RegExp, Glyph][] = [
+  [/entre mis|mis cuentas|propi/, 'transfer'],
+  [/ahorro|inversi/, 'trend'],
+  [/reembolso|devoluci/, 'refund'],
+  [/fiesta|noche|discot|copas/, 'drink'],
+  [/tabaco|estanco|vape/, 'smoke'],
+  [/tecnolog|software|digital|apps?\b/, 'laptop'],
+  [/impuesto|tasa|hacienda|tribut/, 'gov'],
+  [/cuidado|belleza|peluq|barber|est[eé]tica/, 'scissors'],
+  [/domicilio/, 'food'],
+  [/hogar|muebl|decora/, 'sofa'],
   [/super|mercado|aliment|compra semanal/, 'cart'],
   [/caf[eé]/, 'coffee'],
   [/restaur|bar|comida|cena|delivery|glovo/, 'food'],
@@ -70,6 +80,14 @@ export function glyphFor(name: string): Glyph | null {
           @case ('cash') { <rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/> }
           @case ('percent') { <path d="M19 5 5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/> }
           @case ('income') { <path d="M12 19V5M5 12l7-7 7 7"/> }
+          @case ('drink') { <path d="M8 22h8M12 15v7M4 3h16l-8 12z"/><path d="M7.5 8h9"/> }
+          @case ('smoke') { <rect x="2" y="14" width="16" height="4" rx="1"/><path d="M18 14v4M21 14v4M17 2c0 2 2 2 2 4s-2 2-2 4M21 3c0 1.5 1.5 1.5 1.5 3"/> }
+          @case ('laptop') { <rect x="4" y="4" width="16" height="11" rx="2"/><path d="M2 20h20"/> }
+          @case ('gov') { <path d="M3 21h18M5 18v-7M10 18v-7M14 18v-7M19 18v-7M12 3l9 5H3z"/> }
+          @case ('scissors') { <circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/> }
+          @case ('refund') { <path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/> }
+          @case ('sofa') { <path d="M4 11V8a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v3"/><path d="M2 13a2 2 0 0 1 4 0v2h12v-2a2 2 0 0 1 4 0v5H2zM5 18v2M19 18v2"/> }
+          @case ('trend') { <path d="m3 17 6-6 4 4 8-8"/><path d="M14 7h7v7"/> }
           @case ('transfer') { <path d="M7 16H3m0 0 3-3m-3 3 3 3M17 8h4m0 0-3-3m3 3-3 3"/><path d="M3 8h10M21 16H11"/> }
         }
       </svg>

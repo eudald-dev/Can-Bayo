@@ -262,7 +262,7 @@ def upsert_transactions(session: Session, account: db.Account, raw_txns: list[di
         seen.add(ext)
         if ext in borrados or session.query(db.Transaction.id).filter_by(account_id=account.id, external_id=ext).first():
             continue
-        category_id = cat.classify(session, m["description"], m["counterparty"], m["amount"])
+        category_id = cat.classify(session, m["description"], m["counterparty"], m["amount"], m["mcc"])
         session.add(
             db.Transaction(
                 account_id=account.id,

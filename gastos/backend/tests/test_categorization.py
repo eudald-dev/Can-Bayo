@@ -39,19 +39,19 @@ def test_suscripcion_netflix():
 
 def test_desconocido_queda_pendiente():
     s = make_session()
-    cid = cat.classify(s, "PAGO COMERCIO XYZ-123", "FERRETERIA PEPE")
+    cid = cat.classify(s, "PAGO COMERCIO XYZ-123", "COMERCIAL PEPE")
     assert cid is None  # -> pendiente
 
 
 def test_aprende_de_asignacion_manual():
     s = make_session()
     # Primero no lo conoce
-    assert cat.classify(s, "GIMNASIO MC FIT CUOTA", "MC FIT") is None
+    assert cat.classify(s, "ASOC ZEN CUOTA", "ZEN SPORTS") is None
     ocio = s.query(db.Category).filter_by(name="Ocio y cultura").first()
     # Lo asignas tú -> aprende
-    cat.learn_rule(s, "MC FIT", "GIMNASIO MC FIT CUOTA", ocio.id)
+    cat.learn_rule(s, "ZEN SPORTS", "ASOC ZEN CUOTA", ocio.id)
     # La próxima vez ya lo clasifica solo
-    cid = cat.classify(s, "MC FIT CUOTA MENSUAL", "MC FIT")
+    cid = cat.classify(s, "ZEN SPORTS CUOTA MENSUAL", "ZEN SPORTS")
     assert cat_name(s, cid) == "Ocio y cultura"
 
 
@@ -89,7 +89,7 @@ def test_reglas_por_defecto_buscan_palabras_enteras():
     assert cat.classify(s, "GIMNASIOS METROPOLIS, S.L.", "") is None
     assert cat.classify(s, "COMPRA TARJ. 1234XXXXXXXX9999 T MOBILITAT. APP-HOSPITALET", "") is None
     # Uber Eats es comida, no transporte
-    assert cat_name(s, cat.classify(s, "COMPRA TARJ. 1234XXXXXXXX9999 18.10 UBER *EATS-HELP.UBER.COM", "")) == "Restaurantes y bares"
+    assert cat_name(s, cat.classify(s, "COMPRA TARJ. 1234XXXXXXXX9999 18.10 UBER *EATS-HELP.UBER.COM", "")) == "Comida a domicilio"
 
 
 def test_base_antigua_se_actualiza_al_arrancar():
@@ -135,7 +135,7 @@ def test_aprende_el_comercio_no_la_palabra_compra():
     rule = s.query(db.Rule).filter_by(is_learned=True).one()
     assert rule.pattern == "sala orbita"
     # Otra compra con tarjeta en otro sitio no se ve afectada
-    assert cat.classify(s, "COMPRA TARJ. 1234XXXXXXXX9999 FERRETERIA PEPE-BADALONA", "", -5.0) is None
+    assert cat.classify(s, "COMPRA TARJ. 1234XXXXXXXX9999 COMERCIAL PEPE-BADALONA", "", -5.0) is None
 
 
 def test_merchant_key():
@@ -267,13 +267,68 @@ def test_clasificar_resultados_de_una_busqueda():
     s.add(db.Account(id="a", requisition_id="r"))
     ocio = s.query(db.Category).filter_by(name="Ocio y cultura").first()
     rest = s.query(db.Category).filter_by(name="Restaurantes y bares").first()
-    for ext, desc, st, cid in [("1", "PADEL CLUB NORTE", "pendiente", None), ("2", "PADEL CLUB SUR", "manual", ocio.id),
+    for ext, desc, st, cid in [("1", "TORNEO NORTE NORTE", "pendiente", None), ("2", "TORNEO NORTE SUR", "manual", ocio.id),
                                ("3", "OTRA COSA", "pendiente", None)]:
         s.add(db.Transaction(account_id="a", external_id=ext, amount=-10, description=desc, status=st, category_id=cid))
     s.commit()
-    assert coincidencias("Pádel", s) == {"clave": "padel", "total": 2, "pendientes": 1, "generica": False}
+    assert coincidencias("Tórneo", s) == {"clave": "torneo", "total": 2, "pendientes": 1, "generica": False}
     # Solo los pendientes y sin aprender regla
-    assert cat.move_merchant(s, "padel", rest.id, learn=False, only_pending=True) == 1
+    assert cat.move_merchant(s, "torneo", rest.id, learn=False, only_pending=True) == 1
     got = {t.external_id: t.category_id for t in s.query(db.Transaction)}
     assert got == {"1": rest.id, "2": ocio.id, "3": None}
-    assert cat.classify(s, "PADEL CLUB ESTE", "", -5) is None
+    assert cat.classify(s, "TORNEO NORTE ESTE", "", -5) is None
+
+
+def test_catalogo_fiestas_tabaco_y_traspasos_propios():
+    s = make_session()
+    n = lambda *a: cat_name(s, cat.classify(s, *a))
+    assert n("COMPRA TARJ. 5402XXXXXXXX1234 ESTANCO N 23-BADALONA", "", -5.4) == "Tabaco"
+    assert n("COMPRA TARJ. 5402XXXXXXXX1234 DISCOTECA SUTTON-BARCELONA", "", -20.0) == "Fiestas"
+    assert n("Card payment", "Razzmatazz", -15.0) == "Fiestas"
+    assert n("COMPRA TARJ. 5402XXXXXXXX1234 GLOVO*BURGER-BARCELONA", "", -18.0) == "Comida a domicilio"
+    assert n("Card payment", "Anthropic", -20.0) == "Tecnología y software"
+    assert n("Card payment", "Netflix", -13.99) == "Suscripciones"
+    # Lo que va a tu nombre es un traspaso entre tus cuentas (no cuenta como ingreso ni gasto)
+    assert n("TRANSFERENCIA A EUDALD LLADO PEREZ", "", -300.0) == "Entre mis cuentas"
+    assert n("Payment from EUDALD LLADO PEREZ", "", 300.0) == "Entre mis cuentas"
+    assert n("Top-Up by *1234", "", 100.0) == "Entre mis cuentas"
+    assert s.query(db.Category).filter_by(name="Entre mis cuentas").one().kind == "traspaso"
+    # Un Bizum que te mandan → reembolsos; uno que envías sigue pendiente
+    assert n("BIZUM DE MARTA G CENA", "", 15.0) == "Bizum y reembolsos"
+    assert cat.classify(s, "PAGO BIZUM MARTA G", "", -15.0) is None
+
+
+def test_mcc_cuando_no_hay_regla():
+    s = make_session()
+    assert cat_name(s, cat.classify(s, "Card payment", "Casa Pepe SL", -9.0, "5993")) == "Tabaco"
+    assert cat_name(s, cat.classify(s, "Card payment", "Sala Nova", -9.0, "5813")) == "Fiestas"
+    assert cat_name(s, cat.classify(s, "Card payment", "Zxq Comercial", -9.0, "5411")) == "Supermercado"
+    assert cat.classify(s, "Card payment", "Zxq Comercial", -9.0, "") is None
+    assert cat.mcc_category("abc") is None
+
+
+def test_base_con_catalogo_viejo_se_pone_al_dia():
+    s = make_session()
+    s.add(db.Requisition(id="r", reference="r", institution_id="x"))
+    s.add(db.Account(id="a", requisition_id="r"))
+    rest = s.query(db.Category).filter_by(name="Restaurantes y bares").first()
+    ocio = s.query(db.Category).filter_by(name="Ocio y cultura").first()
+    nomina = s.query(db.Category).filter_by(name="Nómina / Ingresos").first()
+    # Simula una base antigua: sin las categorías nuevas y con movimientos ya clasificados
+    for name in ("Fiestas", "Tabaco", "Entre mis cuentas", "Comida a domicilio"):
+        c = s.query(db.Category).filter_by(name=name).one()
+        s.query(db.Rule).filter_by(category_id=c.id).delete()
+        s.delete(c)
+    s.get(db.Setting, "catalogo").value = "viejo"
+    rows = [("1", "GLOVO APP", "auto", rest.id), ("2", "ESTANCO 5", "pendiente", None),
+            ("3", "GLOVO APP", "manual", ocio.id), ("4", "TRANSFERENCIA DE EUDALD LLADO", "manual", nomina.id)]
+    for ext, desc, st, cid in rows:
+        s.add(db.Transaction(account_id="a", external_id=ext, amount=-10, description=desc, status=st, category_id=cid))
+    s.commit()
+    assert cat.upgrade_catalog(s) is True
+    got = {t.external_id: (cat_name(s, t.category_id), t.status) for t in s.query(db.Transaction)}
+    assert got["1"] == ("Comida a domicilio", "auto")      # lo automático se reclasifica
+    assert got["2"] == ("Tabaco", "auto")                  # lo pendiente también
+    assert got["3"] == ("Ocio y cultura", "manual")        # lo tuyo no se toca
+    assert got["4"] == ("Entre mis cuentas", "auto")       # salvo tus traspasos
+    assert cat.upgrade_catalog(s) is False                 # una sola vez por versión
