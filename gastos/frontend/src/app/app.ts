@@ -22,6 +22,7 @@ import { AuthService } from './auth.service';
 import { PanelService } from './panel.service';
 import { IconComponent, IconName } from './icon';
 import { StoreService, timeAgo } from './store.service';
+import { ClassifyPromptComponent } from './classify-prompt';
 
 interface NavItem { path: string; label: string; icon: IconName; exact?: boolean; badge?: boolean; }
 
@@ -32,7 +33,7 @@ const PULL_MAX = 120;
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent, ClassifyPromptComponent],
   template: `
     @if (!bare()) {
       <header class="topbar" [class.scrolled]="scrolled()">
@@ -98,6 +99,8 @@ const PULL_MAX = 120;
         }
       </nav>
     }
+
+    <app-classify-prompt />
 
     <!-- Aviso en popover: queda por encima de las hojas modales (<dialog>) -->
     <div #toast class="toast" popover="manual" role="status" aria-live="polite">

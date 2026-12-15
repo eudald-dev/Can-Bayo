@@ -7,6 +7,7 @@ import { CategorySheetComponent } from '../category-sheet';
 import { IconComponent } from '../icon';
 import { InViewDirective } from '../in-view';
 import { StoreService, dayLabel, monogram } from '../store.service';
+import { ClassifyFlow } from '../classify-prompt';
 
 type StatusFilter = '' | 'pendiente' | 'auto' | 'manual';
 interface DayGroup { day: string; label: string; out: number; items: Transaction[]; }
@@ -89,7 +90,7 @@ const PAGE = 60;
     </div>
 
     <app-category-sheet [txn]="selected()" [categories]="store.categories()" [allowRemove]="true"
-                        (picked)="$event.all ? moveAll($event.clave, $event.id) : assign($event.id, $event.learn)" (removed)="unassign()" (closed)="selected.set(null)" />
+                        (picked)="assign($event.id)" (removed)="unassign()" (closed)="selected.set(null)" />
   `,
   styles: [`
     .group-head { font-size:10.5px; }
@@ -99,6 +100,7 @@ const PAGE = 60;
 })
 export class MovimientosPage {
   private api = inject(ApiService);
+  private flow = inject(ClassifyFlow);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   store = inject(StoreService);
@@ -198,35 +200,23 @@ export class MovimientosPage {
     this.items.update((list) => (list ?? []).map((x) => (x.id === id ? { ...x, ...change } : x)));
   }
 
-  assign(categoryId: number, learn: boolean) {
+  /** Asigna este y luego pregunta si los demás del mismo comercio van igual. */
+  assign(categoryId: number) {
     const t = this.selected();
     if (!t) return;
     this.selected.set(null);
     const c = this.store.category(categoryId) ?? null;
     const prev = { category_id: t.category_id, category: t.category, status: t.status };
     this.patch(t.id, { category_id: categoryId, category: c, status: 'manual' });
-    this.api.assign(t.id, categoryId, learn).subscribe({
-      next: () => {
-        this.store.toast(`${c?.emoji ?? ''} ${c?.name ?? ''}`.trim(), {
-          label: 'Deshacer',
-          run: () => this.revert(t.id, prev),
-        });
+    this.api.assign(t.id, categoryId, false).subscribe({
+      next: async () => {
+        const extra = await this.flow.followUp(t, categoryId);
+        const name = `${c?.emoji ?? ''} ${c?.name ?? ''}`.trim();
+        if (extra > 0) this.store.toast(`${name} · +${extra} parecido${extra === 1 ? '' : 's'}`);
+        else this.store.toast(name, { label: 'Deshacer', run: () => this.revert(t.id, prev) });
         this.afterChange();
       },
       error: () => { this.patch(t.id, prev); this.store.toast('No se pudo cambiar. Inténtalo de nuevo.'); },
-    });
-  }
-
-  /** Todo lo de un comercio a una categoría (p. ej. todo «Catering Sol» a «Comida»). */
-  moveAll(clave: string, categoryId: number) {
-    this.selected.set(null);
-    const c = this.store.category(categoryId);
-    this.api.moveMerchant(clave, categoryId).subscribe({
-      next: (r) => {
-        this.store.toast(`${r.cambiados} de ${r.comercio} → ${c ? `${c.emoji} ${c.name}`.trim() : 'categoría'}`);
-        this.afterChange();
-      },
-      error: () => this.store.toast('No se pudo cambiar. Inténtalo de nuevo.'),
     });
   }
 

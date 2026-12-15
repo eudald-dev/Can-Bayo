@@ -12,8 +12,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { ApiService } from './api.service';
-import { Category, Similar, Transaction } from './models';
+import { Category, Transaction } from './models';
 import { IconComponent } from './icon';
 import { MoneyComponent } from './money';
 import { StoreService, longDate } from './store.service';
@@ -62,21 +61,6 @@ import { StoreService, longDate } from './store.service';
 
             @if (merchantMode()) {
               <p class="hud note">Lo que llegue de este comercio irá también a la categoría que elijas.</p>
-            } @else {
-            @if (similar(); as s) {
-              @if (s.otros > 0) {
-                <label class="switch">
-                  <span>Cambiar también los otros {{ s.otros }}<small class="muted">Todo lo de «{{ s.comercio }}», ya clasificado o no</small></span>
-                  <input type="checkbox" switch class="toggle" [checked]="all()" (change)="all.set($any($event.target).checked)" />
-                </label>
-              }
-            }
-            @if (!all()) {
-              <label class="switch">
-                <span>Recordar para cargos parecidos<small class="muted">{{ similar()?.bizum ? 'Los Bizum a personas se clasifican uno a uno' : 'La próxima vez se clasifican solos' }}</small></span>
-                <input type="checkbox" switch class="toggle" [checked]="learn()" [disabled]="similar()?.bizum" (change)="learn.set($any($event.target).checked)" />
-              </label>
-            }
             }
 
             @if (allowRemove() && t.category_id) {
@@ -107,8 +91,6 @@ import { StoreService, longDate } from './store.service';
     .tile.sel { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
     .lbl { max-width:100%; font-size:12.5px; font-weight:600; text-align:center; line-height:1.2; hyphens:auto; overflow-wrap:break-word; }
     .none { grid-column:1 / -1; padding:12px 4px; font-size:14px; }
-    .switch { margin-top:12px; }
-    .switch small { display:block; font-size:13px; }
     .note { margin-top:14px; }
   `],
 })
@@ -124,15 +106,11 @@ export class CategorySheetComponent {
   closed = output<void>();
 
   private store = inject(StoreService);
-  private api = inject(ApiService);
   private destroyRef = inject(DestroyRef);
   private dlg = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
   private scroller = viewChild<ElementRef<HTMLElement>>('scroller');
   /** Lo que se pinta: se mantiene mientras la hoja sale, para que no se vacíe al cerrarse. */
   shown = signal<Transaction | null>(null);
-  learn = signal(true);
-  all = signal(false);
-  similar = signal<Similar | null>(null);
   query = signal('');
 
   /** Primero las del tipo adecuado (gasto/ingreso) y, dentro, las que más usas. */
@@ -159,12 +137,6 @@ export class CategorySheetComponent {
         if (t) {
           this.shown.set(t);
           this.query.set('');
-          this.all.set(false);
-          this.similar.set(null);
-          if (!this.merchantMode()) this.api.similar(t.id).subscribe({
-            next: (s) => { if (this.shown()?.id === t.id) this.similar.set(s); },
-            error: () => {},
-          });
           dlg.style.transform = '';
           if (!dlg.open) dlg.showModal();
           this.scroller()?.nativeElement.scrollTo(0, 0);
@@ -178,11 +150,10 @@ export class CategorySheetComponent {
 
   when(iso: string | null) { return iso ? longDate(iso) : 'Sin fecha'; }
 
+  /** Solo asigna este movimiento: después se pregunta por los parecidos (ClassifyFlow). */
   pick(id: number) {
     this.store.haptic();
-    const s = this.similar();
-    const all = this.all() && !!s?.clave;
-    this.picked.emit({ id, learn: all || this.learn(), all, clave: all ? s!.clave : '' });
+    this.picked.emit({ id, learn: false, all: false, clave: '' });
   }
 
   close() {

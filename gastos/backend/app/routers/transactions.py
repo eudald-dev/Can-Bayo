@@ -51,16 +51,43 @@ def pendientes(session: Session = Depends(get_db)):
 
 
 @router.get("/{txn_id}/similares")
-def similares(txn_id: int, session: Session = Depends(get_db)):
-    """¿Cuántos movimientos más hay de este comercio? (para ofrecer «cambiar todos»)."""
+def similares(
+    txn_id: int,
+    clave: str | None = Query(None, max_length=200, description="Texto a buscar en vez del comercio detectado"),
+    session: Session = Depends(get_db),
+):
+    """¿Cuántos movimientos más hay de este comercio o concepto? Sirve para preguntar
+    «¿clasifico también los otros N?». Con `clave` cuenta los que contienen ese texto."""
     txn = session.get(db.Transaction, txn_id)
     if txn is None:
         raise HTTPException(status_code=404, detail="Movimiento no encontrado")
+    vacio = {"clave": "", "comercio": "", "otros": 0, "pendientes": 0, "ejemplos": [], "generica": False}
     if cat.is_personal_bizum(txn.description, txn.counterparty, txn.amount):
-        return {"clave": "", "comercio": "", "otros": 0, "bizum": True}
-    key = cat.merchant_key(txn.description, txn.counterparty)
-    otros = [t for t in cat.same_merchant(session, key) if t.id != txn.id] if key else []
-    return {"clave": key, "comercio": key.title(), "otros": len(otros), "bizum": False}
+        return {**vacio, "bizum": True}
+    key = cat.normalize(clave) if clave is not None else cat.merchant_key(txn.description, txn.counterparty)
+    if not key or cat.is_generic_key(key):
+        # Demasiado corta o genérica («compra», «pago»…): lo clasificaría todo igual.
+        return {**vacio, "clave": key, "comercio": key.title(), "bizum": False, "generica": bool(key)}
+    otros = [t for t in cat.same_merchant(session, key) if t.id != txn.id]
+    otros.sort(key=lambda t: (t.booking_date or date.min, t.id), reverse=True)
+    ejemplos = [
+        {
+            "texto": t.counterparty or t.description,
+            "fecha": t.booking_date.isoformat() if t.booking_date else None,
+            "importe": t.amount,
+            "categoria": t.category.name if t.category else None,
+        }
+        for t in otros[:3]
+    ]
+    return {
+        "clave": key,
+        "comercio": key.title(),
+        "otros": len(otros),
+        "pendientes": sum(1 for t in otros if t.status == "pendiente"),
+        "ejemplos": ejemplos,
+        "bizum": False,
+        "generica": False,
+    }
 
 
 @router.post("/mover-comercio")

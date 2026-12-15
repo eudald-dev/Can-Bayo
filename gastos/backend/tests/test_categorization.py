@@ -203,3 +203,32 @@ def test_nunca_se_aprenden_palabras_genericas_y_las_viejas_se_borran():
     cat.learn_key(s, "compra", sup.id)
     assert s.query(db.Rule).filter_by(is_learned=True).count() == 0
     assert cat.move_merchant(s, "compra", sup.id) == 0  # nunca "toda compra con tarjeta"
+
+
+def test_similares_cuenta_pendientes_ejemplos_y_acepta_otra_clave():
+    from datetime import date
+    from app.routers.transactions import similares
+
+    s = make_session()
+    s.add(db.Requisition(id="r", reference="r", institution_id="x"))
+    s.add(db.Account(id="a", requisition_id="r"))
+    ocio = s.query(db.Category).filter_by(name="Ocio y cultura").first()
+    rows = [("g1", "COMPRA TARJ. 1234XXXXXXXX9999 CATERING SOL-LLEIDA", "pendiente", None, 1),
+            ("g2", "COMPRA TARJ. 1234XXXXXXXX9999 CATERING SOL-LLEIDA", "pendiente", None, 2),
+            ("g3", "COMPRA TARJ. 1234XXXXXXXX9999 CATERING SOL-GIRONA", "manual", ocio.id, 3),
+            ("x1", "COMPRA TARJ. 1234XXXXXXXX9999 CATERING LUNA-SABADELL", "pendiente", None, 4)]
+    for ext, desc, st, cid, d in rows:
+        s.add(db.Transaction(account_id="a", external_id=ext, amount=-4.11, description=desc,
+                             status=st, category_id=cid, booking_date=date(2026, 12, d)))
+    s.commit()
+    g1 = s.query(db.Transaction).filter_by(external_id="g1").one()
+
+    r = similares(g1.id, None, s)
+    assert (r["clave"], r["otros"], r["pendientes"]) == ("catering sol", 2, 1)
+    assert r["ejemplos"][0]["fecha"] == "2026-12-03" and r["ejemplos"][0]["categoria"] == "Ocio y cultura"
+    # Con otra clave (el «concepto» que eliges tú) entran más
+    r = similares(g1.id, "Catering", s)
+    assert (r["clave"], r["otros"], r["pendientes"]) == ("catering", 3, 2)
+    # Claves genéricas o cortas no valen: lo clasificarían todo igual
+    assert similares(g1.id, "compra", s)["generica"] is True
+    assert similares(g1.id, "ab", s)["otros"] == 0

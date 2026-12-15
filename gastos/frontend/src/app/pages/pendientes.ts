@@ -6,6 +6,7 @@ import { EurPipe } from '../eur.pipe';
 import { CategorySheetComponent } from '../category-sheet';
 import { InViewDirective } from '../in-view';
 import { StoreService, dayLabel, monogram } from '../store.service';
+import { ClassifyFlow } from '../classify-prompt';
 
 /** Filas por tramo: con cientos de pendientes solo se crea el DOM de lo que se va a ver. */
 const PAGE = 40;
@@ -38,7 +39,7 @@ const PAGE = 40;
              [attr.aria-valuemax]="total()" [attr.aria-valuenow]="done()">
           <span [style.--v]="total() ? done() / total() : 0"></span>
         </div>
-        <p class="lead">Toca una categoría y listo: la app recuerda el comercio para la próxima vez.</p>
+        <p class="lead">Toca una categoría. Si hay más del mismo comercio, te pregunto si van igual y lo recuerdo para la próxima vez.</p>
 
         <div class="list">
           @for (t of visible(); track t.id; let i = $index) {
@@ -91,6 +92,7 @@ const PAGE = 40;
 })
 export class PendientesPage {
   private api = inject(ApiService);
+  private flow = inject(ClassifyFlow);
   store = inject(StoreService);
   /** null = cargando por primera vez (sin nada en caché). */
   items = signal<Transaction[] | null>(this.store.cached('pend') ?? null);
@@ -130,44 +132,30 @@ export class PendientesPage {
 
   quickPick(t: Transaction, categoryId: number) {
     this.store.haptic();
-    this.assign(t, categoryId, true);
+    this.assign(t, categoryId);
   }
 
-  pickFromSheet(e: { id: number; learn: boolean; all: boolean; clave: string }) {
+  pickFromSheet(e: { id: number }) {
     const t = this.selected();
     this.selected.set(null);
-    if (!t) return;
-    if (e.all) this.moveAll(e.clave, e.id);
-    else this.assign(t, e.id, e.learn);
+    if (t) this.assign(t, e.id);
   }
 
-  /** Todo el comercio a esa categoría: sale de la cola y se recoloca lo ya clasificado. */
-  private moveAll(clave: string, categoryId: number) {
-    this.api.moveMerchant(clave, categoryId).subscribe({
-      next: (r) => {
-        this.store.invalidate();
-        this.store.loadCategories(true);
-        this.reload(true, (extra) => this.done.update((n) => n + extra));
-        const c = this.store.category(categoryId);
-        this.store.toast(`${r.cambiados} de ${r.comercio} → ${c ? `${c.emoji} ${c.name}`.trim() : 'categoría'}`);
-      },
-      error: () => this.store.toast('No se pudo cambiar. Inténtalo de nuevo.'),
-    });
-  }
-
-  private assign(t: Transaction, categoryId: number, learn: boolean) {
+  /** Asigna este y luego pregunta si los demás del mismo comercio van igual (y lo recuerda). */
+  private assign(t: Transaction, categoryId: number) {
     this.inFlight.add(t.id);
     // Optimista: sale de la cola al momento, con su transición.
     this.store.listChange(() => this.items.update((l) => (l ?? []).filter((x) => x.id !== t.id)));
     this.done.update((n) => n + 1);
     this.store.pendingCount.update((n) => Math.max(0, n - 1));
 
-    this.api.assign(t.id, categoryId, learn).subscribe({
-      next: () => {
+    this.api.assign(t.id, categoryId, false).subscribe({
+      next: async () => {
         this.inFlight.delete(t.id);
+        await this.flow.followUp(t, categoryId);
         this.store.invalidate();
         this.store.loadCategories(true); // reordena por uso
-        // El backend aplica lo aprendido a los parecidos: se van también de la cola.
+        // Los parecidos que hayas clasificado de golpe se van también de la cola.
         this.reload(true, (extra) => {
           this.done.update((n) => n + extra);
           const c = this.store.category(categoryId);

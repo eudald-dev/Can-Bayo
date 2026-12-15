@@ -108,8 +108,9 @@ export class ApiService {
   }
 
   /** Cuántos movimientos más hay de su comercio. */
-  similar(txnId: number): Observable<Similar> {
-    return this.http.get<Similar>(`${BASE}/transactions/${txnId}/similares`);
+  similar(txnId: number, clave?: string): Observable<Similar> {
+    const q = clave !== undefined ? `?clave=${encodeURIComponent(clave)}` : '';
+    return this.http.get<Similar>(`${BASE}/transactions/${txnId}/similares${q}`);
   }
 
   /** Todo lo de un comercio a una categoría (ya clasificado o no) y lo aprende. */

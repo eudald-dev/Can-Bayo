@@ -20,8 +20,8 @@ import { StoreService, longDate, timeAgo } from '../store.service';
       @if (ebOk() === false) {
         <div class="alert warn">
           <app-icon name="alert" [size]="20" />
-          <div>Falta configurar Enable Banking en el backend: <code>ENABLE_APPLICATION_ID</code> y
-            <code>ENABLE_PRIVATE_KEY_PATH</code> en el <code>.env</code>. Después reinicia el backend.</div>
+          <div>Falta configurar Enable Banking: <code>ENABLE_APPLICATION_ID</code> y <code>ENABLE_PRIVATE_KEY</code>
+            (en Vercel) o <code>ENABLE_PRIVATE_KEY_PATH</code> (en el <code>.env</code> local). Después vuelve a desplegar.</div>
         </div>
       }
 

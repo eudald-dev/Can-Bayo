@@ -168,6 +168,12 @@ export interface Similar {
   comercio: string;
   otros: number;
   bizum: boolean; // Bizum a una persona: se clasifica uno a uno
+  /** De esos otros, cuántos siguen sin clasificar. */
+  pendientes?: number;
+  /** Los más recientes, para que veas qué entraría. */
+  ejemplos?: { texto: string; fecha: string | null; importe: number; categoria: string | null }[];
+  /** El texto es demasiado general («compra», «pago»…) y lo clasificaría todo igual. */
+  generica?: boolean;
 }
 
 // ---- Casa ----
