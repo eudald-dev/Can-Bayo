@@ -63,6 +63,6 @@ def test_split_sin_traspasos_y_con_devoluciones_compensadas():
     gastos, ingresos = split(txns)
     g = {b["category_name"]: b["total"] for b in gastos}
     i = {b["category_name"]: b["total"] for b in ingresos}
-    assert g == {"Apuestas": 70.0, "Supermercado": 40.0, "Pendiente": 7.0}
-    assert i == {"Nómina": 2000.0, "Pendiente": 5.0}
-    assert list(g) == ["Apuestas", "Supermercado", "Pendiente"]  # de mayor a menor
+    assert g == {"Apuestas": 70.0, "Supermercado": 40.0, "Sin clasificar": 7.0}
+    assert i == {"Nómina": 2000.0, "Sin clasificar": 5.0}
+    assert list(g) == ["Apuestas", "Supermercado", "Sin clasificar"]  # de mayor a menor

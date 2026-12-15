@@ -68,7 +68,7 @@ def test_comercios_agrupa_y_no_mezcla_bizum_con_comercios():
     top = stats.top_merchants(stats.transactions(s))
     assert [(m["nombre"], m["total"], m["count"]) for m in top] == [
         ("Bizum · Ana P G", 30.0, 1), ("Cafeluna", 9.0, 3)]
-    assert top[0]["category_name"] == "Pendiente"
+    assert top[0]["category_name"] == "Sin clasificar"
 
 
 def test_formato_euros():
@@ -275,5 +275,5 @@ def test_la_matriz_no_cuenta_traspasos_y_ordena_ingresos_primero():
     add(s, "s1", date(2026, 12, 2), -60.0, "Supermercado")
     add(s, "p1", date(2026, 12, 3), -15.0, None, "PAGO BIZUM ANA P G")
     m = stats.matrix(s, meses=1, today=HOY)
-    assert [r["name"] for r in m["filas"]] == ["Nómina / Ingresos", "Supermercado", "Pendiente"]
+    assert [r["name"] for r in m["filas"]] == ["Nómina / Ingresos", "Supermercado", "Sin clasificar"]
     assert m["totales"][0] == {"mes": "2026-12", "gastos": 75.0, "ingresos": 2000.0, "balance": 1925.0}

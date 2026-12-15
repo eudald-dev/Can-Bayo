@@ -132,8 +132,10 @@ import { StoreService, Theme } from '../store.service';
       </div>
 
       <h2>Categorías</h2>
-      <div class="list">
-        @for (c of store.categories(); track c.id) {
+      @for (g of catGroups(); track g.title) {
+        <p class="grp">{{ g.title }}</p>
+        <div class="list">
+        @for (c of g.items; track c.id) {
           <div class="item">
             <app-cat-icon [name]="c.name" [color]="c.color" />
             <div class="item-main">
@@ -145,7 +147,8 @@ import { StoreService, Theme } from '../store.service';
             }
           </div>
         }
-      </div>
+        </div>
+      }
 
       <h2>Nueva categoría</h2>
       <div class="card card-pad stack">
@@ -174,6 +177,7 @@ import { StoreService, Theme } from '../store.service';
     .panel-item { margin-top: 8px; }
     button.item { width: 100%; text-align: left; background: none; border: 0; font: inherit; color: inherit; }
     .small { font-size:13.5px; }
+    .grp { margin:6px 6px -6px; font-size:13px; font-weight:600; color:var(--muted); }
     .start .btn-danger { background:var(--neg-soft); }
     .new { display:grid; grid-template-columns:40px 1fr 48px; gap:10px; align-items:center; }
     .color { width:48px; height:48px; padding:4px; border:0; border-radius:var(--r-field); background:var(--surface-2); }
@@ -202,6 +206,18 @@ export class AjustesPage {
     { id: 'light', label: 'Claro' },
     { id: 'dark', label: 'Oscuro' },
   ];
+
+  /** Categorías por grupo, en el orden del catálogo (el servidor ya las manda ordenadas). */
+  catGroups = computed(() => {
+    const out: { title: string; items: Category[] }[] = [];
+    for (const c of this.store.categories()) {
+      const title = c.grupo || 'Tuyas';
+      let g = out.find((x) => x.title === title);
+      if (!g) { g = { title, items: [] }; out.push(g); }
+      g.items.push(c);
+    }
+    return out;
+  });
 
   themeLabel = computed(() => this.themes.find((t) => t.id === this.store.theme())?.label ?? '');
 

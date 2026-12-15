@@ -78,14 +78,19 @@ import { StoreService, longDate } from './store.service';
                        [value]="query()" (input)="query.set($any($event.target).value)" />
               </div>
             }
-            <div class="grid">
-              @for (c of visible(); track c.id) {
-                <button type="button" class="tile" [class.sel]="c.id === t.category_id" [attr.aria-pressed]="c.id === t.category_id"
-                        (click)="pick(c.id)">
-                  <app-cat-icon [name]="c.name" [color]="c.color" />
-                  <span class="lbl">{{ c.name }}</span>
-                </button>
-              }
+            @for (sec of sections(); track sec.title) {
+              @if (sec.title) { <p class="grp">{{ sec.title }}</p> }
+              <div class="grid">
+                @for (c of sec.items; track c.id) {
+                  <button type="button" class="tile" [class.sel]="c.id === t.category_id" [attr.aria-pressed]="c.id === t.category_id"
+                          (click)="pick(c.id)">
+                    <app-cat-icon [name]="c.name" [color]="c.color" />
+                    <span class="lbl">{{ c.name }}</span>
+                  </button>
+                }
+              </div>
+            }
+            <div class="grid new-grid">
               <button type="button" class="tile new" (click)="startCreate()">
                 <span class="plus"><app-icon name="plus" [size]="20" /></span>
                 <span class="lbl">{{ query().trim() ? 'Crear «' + query().trim() + '»' : 'Nueva categoría' }}</span>
@@ -135,6 +140,9 @@ import { StoreService, longDate } from './store.service';
     .lbl { max-width:100%; font-size:12.5px; font-weight:600; text-align:center; line-height:1.2; hyphens:auto; overflow-wrap:break-word; }
     .none { grid-column:1 / -1; padding:12px 4px; font-size:14px; }
     .note { margin-top:14px; }
+    .grp { margin:16px 2px 8px; font-size:13px; font-weight:600; color:var(--muted); }
+    .grp:first-child { margin-top:2px; }
+    .new-grid { margin-top:8px; }
     .tile.new { background:transparent; box-shadow:inset 0 0 0 1.5px var(--line); color:var(--accent-text); }
     .tile.new .plus { width:40px; height:40px; border-radius:50%; display:grid; place-items:center; background:var(--accent-soft); }
     .create { display:grid; gap:14px; padding:4px 0 8px; }
@@ -192,6 +200,30 @@ export class CategorySheetComponent {
         a.id - b.id,
     );
   });
+  /** Con búsqueda: lista plana. Sin ella: «Más usadas» y luego por grupos (para un ingreso,
+   *  primero Entradas y Entre cuentas). */
+  sections = computed<{ title: string; items: Category[] }[]>(() => {
+    const q = this.query().trim();
+    if (q) return [{ title: '', items: this.visible() }];
+    const t = this.shown();
+    const income = !!t && t.amount > 0;
+    const all = this.categories();
+    const wanted = income ? 'ingreso' : 'gasto';
+    const top = all.filter((c) => (c.uso ?? 0) > 0 && c.kind === wanted)
+      .sort((a, b) => (b.uso ?? 0) - (a.uso ?? 0)).slice(0, 6);
+    const groups = new Map<string, Category[]>();
+    for (const c of all) {
+      const g = c.grupo || 'Tuyas';
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g)!.push(c);
+    }
+    let entries = [...groups.entries()];
+    if (income) entries = [...entries.filter(([g]) => g === 'Entradas' || g === 'Entre cuentas'),
+                           ...entries.filter(([g]) => g !== 'Entradas' && g !== 'Entre cuentas')];
+    const out = entries.map(([title, items]) => ({ title, items }));
+    return top.length >= 3 && !this.bulk() ? [{ title: 'Más usadas', items: top }, ...out] : out;
+  });
+
   visible = computed(() => {
     const q = this.query().trim().toLocaleLowerCase('es');
     return q ? this.ordered().filter((c) => c.name.toLocaleLowerCase('es').includes(q)) : this.ordered();

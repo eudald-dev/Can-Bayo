@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from .. import categorization as catalog
 from .. import database as db
 from .. import schemas
 from ..auth import require_auth
@@ -20,11 +21,12 @@ def list_categories(session: Session = Depends(get_db)):
         .group_by(db.Transaction.category_id)
         .all()
     )
-    cats = session.query(db.Category).order_by(db.Category.name.asc()).all()
+    # Orden con sentido: por grupos del catálogo (comida, moverse, casa…) y las tuyas al final.
+    cats = sorted(session.query(db.Category).all(), key=lambda c: (catalog.catalog_info(c.name)[0], c.name.lower()))
     return [
         schemas.CategoryOut(
             id=c.id, name=c.name, emoji=c.emoji, color=c.color, kind=c.kind, uso=uso.get(c.id, 0),
-            is_system=bool(c.is_system),
+            is_system=bool(c.is_system), grupo=catalog.catalog_info(c.name)[1],
         )
         for c in cats
     ]

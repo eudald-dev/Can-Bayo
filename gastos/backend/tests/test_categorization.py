@@ -286,7 +286,7 @@ def test_catalogo_fiestas_tabaco_y_traspasos_propios():
     assert n("COMPRA TARJ. 5402XXXXXXXX1234 DISCOTECA SUTTON-BARCELONA", "", -20.0) == "Fiestas"
     assert n("Card payment", "Razzmatazz", -15.0) == "Fiestas"
     assert n("COMPRA TARJ. 5402XXXXXXXX1234 GLOVO*BURGER-BARCELONA", "", -18.0) == "Comida a domicilio"
-    assert n("Card payment", "Anthropic", -20.0) == "Tecnología y software"
+    assert n("Card payment", "Anthropic", -20.0) == "Suscripciones"
     assert n("Card payment", "Netflix", -13.99) == "Suscripciones"
     # Lo que va a tu nombre es un traspaso entre tus cuentas (no cuenta como ingreso ni gasto)
     assert n("TRANSFERENCIA A EUDALD LLADO PEREZ", "", -300.0) == "Entre mis cuentas"
@@ -356,3 +356,37 @@ def test_guardar_solo_desde_una_fecha():
     new = {**old, "entry_reference": "N", "booking_date": "2026-10-10"}
     assert eb.upsert_transactions(s, acc, [old, new]) == 1
     assert inicio(None, s)["desde"] == "2026-09-01"
+
+
+def test_categorias_antiguas_se_juntan():
+    s = make_session()
+    s.add(db.Requisition(id="r", reference="r", institution_id="x"))
+    s.add(db.Account(id="a", requisition_id="r"))
+    # Base antigua: «Combustible» con un movimiento, un límite y una regla tuya
+    comb = db.Category(name="Combustible", color="#000", kind="gasto", is_system=True, budget_mode="eur", budget_value=80)
+    s.add(comb)
+    s.flush()
+    s.add(db.Transaction(account_id="a", external_id="1", amount=-40, description="GASOLINERA X", status="manual", category_id=comb.id))
+    s.add(db.Rule(pattern="gasolinera x", match_type="contains", field="texto", category_id=comb.id, priority=100, is_learned=True))
+    s.get(db.Setting, "catalogo").value = "viejo"
+    s.commit()
+    cat.upgrade_catalog(s)
+    assert s.query(db.Category).filter_by(name="Combustible").count() == 0
+    transp = s.query(db.Category).filter_by(name="Transporte").one()
+    t = s.query(db.Transaction).one()
+    assert (t.category_id, t.status) == (transp.id, "manual")
+    assert (transp.budget_mode, transp.budget_value) == ("eur", 80)
+    assert s.query(db.Rule).filter_by(pattern="gasolinera x").one().category_id == transp.id
+    names = [c.name for c in s.query(db.Category)]
+    assert len(names) == len(cat.DEFAULT_CATEGORIES)
+
+
+def test_api_categorias_en_orden_y_con_grupo():
+    from app.routers.categories import list_categories
+
+    s = make_session()
+    s.add(db.Category(name="Zumos", color="#000", kind="gasto"))
+    s.commit()
+    out = list_categories(s)
+    assert [c.name for c in out[:3]] == ["Supermercado", "Restaurantes y bares", "Comida a domicilio"]
+    assert out[0].grupo == "Comida y salir" and out[-1].name == "Zumos" and out[-1].grupo == "Tuyas"

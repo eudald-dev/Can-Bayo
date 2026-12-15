@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, joinedload
 from . import categorization as cat
 from . import database as db
 
-PENDIENTE = {"category_id": None, "category_name": "Pendiente", "emoji": "⏳", "color": "#CFD8DC"}
+PENDIENTE = {"category_id": None, "category_name": "Sin clasificar", "emoji": "⏳", "color": "#CBD5E1"}
 
 
 def split(txns) -> tuple[list[dict], list[dict]]:

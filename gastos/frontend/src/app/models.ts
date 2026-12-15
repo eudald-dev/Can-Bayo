@@ -6,6 +6,7 @@ export interface Category {
   kind: 'gasto' | 'ingreso' | 'traspaso'; // traspaso: entre tus cuentas, no cuenta
   uso?: number; // nº de movimientos con esta categoría
   is_system?: boolean; // del sistema: no se puede borrar
+  grupo?: string; // grupo del catálogo (Comida y salir, Moverse…) o «Tuyas»
 }
 
 export interface MonthTotal {

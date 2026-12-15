@@ -15,6 +15,7 @@ class CategoryOut(BaseModel):
     kind: str
     uso: int = 0  # nº de movimientos con esta categoría (para ordenar por uso)
     is_system: bool = False  # las del sistema no se pueden borrar
+    grupo: str = "Tuyas"  # grupo del catálogo, para enseñarlas ordenadas
 
 
 class MonthTotal(BaseModel):

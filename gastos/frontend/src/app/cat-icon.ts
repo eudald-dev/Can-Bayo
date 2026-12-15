@@ -5,7 +5,7 @@ import { Component, computed, input } from '@angular/core';
 type Glyph =
   | 'cart' | 'food' | 'bus' | 'fuel' | 'home' | 'phone' | 'repeat' | 'bag' | 'health' | 'ticket'
   | 'cash' | 'percent' | 'income' | 'transfer' | 'gift' | 'paw' | 'book' | 'plane' | 'car' | 'sport'
-  | 'shield' | 'kid' | 'game' | 'coffee' | 'drink' | 'smoke' | 'laptop' | 'gov' | 'scissors' | 'refund' | 'trend' | 'sofa';
+  | 'shield' | 'kid' | 'game' | 'coffee' | 'drink' | 'smoke' | 'laptop' | 'gov' | 'scissors' | 'refund' | 'trend' | 'sofa' | 'scooter' | 'dice' | 'dots';
 
 const RULES: [RegExp, Glyph][] = [
   [/entre mis|mis cuentas|propi/, 'transfer'],
@@ -15,8 +15,11 @@ const RULES: [RegExp, Glyph][] = [
   [/tabaco|estanco|vape/, 'smoke'],
   [/tecnolog|software|digital|apps?\b/, 'laptop'],
   [/impuesto|tasa|hacienda|tribut/, 'gov'],
-  [/cuidado|belleza|peluq|barber|est[eé]tica/, 'scissors'],
-  [/domicilio/, 'food'],
+  [/belleza|peluq|barber|est[eé]tica/, 'scissors'],
+  [/domicilio|delivery/, 'scooter'],
+  [/salud|farmac|m[eé]dic/, 'health'],
+  [/apuesta|juego|casino/, 'dice'],
+  [/^otros?$|varios|otras/, 'dots'],
   [/hogar|muebl|decora/, 'sofa'],
   [/super|mercado|aliment|compra semanal/, 'cart'],
   [/caf[eé]/, 'coffee'],
@@ -55,7 +58,7 @@ export function glyphFor(name: string): Glyph | null {
   host: { class: 'cat-icon', '[style.--c]': 'color() || null', '[class.sm]': 'small()', 'aria-hidden': 'true' },
   template: `
     @if (glyph(); as g) {
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         @switch (g) {
           @case ('cart') { <circle cx="9" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/><path d="M2.5 3h2.6l2.4 11.4a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 1.9-1.5L21.5 8H6.2"/> }
           @case ('food') { <path d="M7 2v8a2 2 0 0 0 2 2h0a2 2 0 0 0 2-2V2M9 12v10M17 22V2c-2.2 1.2-3.5 3.6-3.5 6.5V14h3.5"/> }
@@ -86,6 +89,9 @@ export function glyphFor(name: string): Glyph | null {
           @case ('gov') { <path d="M3 21h18M5 18v-7M10 18v-7M14 18v-7M19 18v-7M12 3l9 5H3z"/> }
           @case ('scissors') { <circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/> }
           @case ('refund') { <path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/> }
+          @case ('scooter') { <circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M9 17h6l2-7h3M14 6h3l3 11"/><path d="M4 11h6l2 3"/> }
+          @case ('dice') { <rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01" stroke-width="2.6"/> }
+          @case ('dots') { <path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="3"/> }
           @case ('sofa') { <path d="M4 11V8a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v3"/><path d="M2 13a2 2 0 0 1 4 0v2h12v-2a2 2 0 0 1 4 0v5H2zM5 18v2M19 18v2"/> }
           @case ('trend') { <path d="m3 17 6-6 4 4 8-8"/><path d="M14 7h7v7"/> }
           @case ('transfer') { <path d="M7 16H3m0 0 3-3m-3 3 3 3M17 8h4m0 0-3-3m3 3-3 3"/><path d="M3 8h10M21 16H11"/> }
@@ -96,11 +102,11 @@ export function glyphFor(name: string): Glyph | null {
     }
   `,
   styles: [`
-    :host { width:40px; height:40px; flex-shrink:0; border-radius:50%; display:grid; place-items:center;
-            background:color-mix(in srgb, var(--c, var(--muted)) 15%, var(--surface));
-            color:color-mix(in srgb, var(--c, var(--muted)) 82%, var(--text)); font:650 15px/1 var(--font-text); }
-    :host(.sm) { width:28px; height:28px; font-size:12px; }
-    svg { width:20px; height:20px; }
+    :host { width:40px; height:40px; flex-shrink:0; border-radius:12px; display:grid; place-items:center;
+            background:var(--c, var(--muted)); color:#fff; font:700 16px/1 var(--font-text);
+            box-shadow:inset 0 -1px 0 rgb(0 0 0 / .12), inset 0 1px 0 rgb(255 255 255 / .18); }
+    :host(.sm) { width:26px; height:26px; border-radius:8px; font-size:12px; }
+    svg { width:21px; height:21px; }
     :host(.sm) svg { width:15px; height:15px; }
   `],
 })

@@ -23,47 +23,72 @@ from . import database as db
 # Se crea la primera vez y, cuando cambia CATALOG_VERSION, se añaden al arrancar las
 # categorías que falten y se rehacen las reglas por defecto (las tuyas no se tocan).
 # ---------------------------------------------------------------------------
-CATALOG_VERSION = "2026-12-15"
+CATALOG_VERSION = "2026-12-15b"
+
+# Grupos, en el orden en que se enseñan. Cada categoría del catálogo pertenece a uno.
+GROUPS = ["Comida y salir", "Moverse", "Casa y facturas", "Compras y personal", "Ocio",
+          "Dinero", "Entradas", "Entre cuentas"]
 
 DEFAULT_CATEGORIES: list[dict] = [
-    # Gastos del día a día
-    {"name": "Supermercado", "emoji": "🛒", "color": "#22C55E", "kind": "gasto"},
-    {"name": "Restaurantes y bares", "emoji": "🍽️", "color": "#F97316", "kind": "gasto"},
-    {"name": "Comida a domicilio", "emoji": "🛵", "color": "#FB923C", "kind": "gasto"},
-    {"name": "Fiestas", "emoji": "🎉", "color": "#D946EF", "kind": "gasto"},
-    {"name": "Tabaco", "emoji": "🚬", "color": "#A16207", "kind": "gasto"},
-    {"name": "Transporte", "emoji": "🚇", "color": "#3B82F6", "kind": "gasto"},
-    {"name": "Combustible", "emoji": "⛽", "color": "#78716C", "kind": "gasto"},
-    # Casa y fijos
-    {"name": "Vivienda y suministros", "emoji": "🏠", "color": "#6366F1", "kind": "gasto"},
-    {"name": "Telefonía e internet", "emoji": "📱", "color": "#06B6D4", "kind": "gasto"},
-    {"name": "Suscripciones", "emoji": "🔁", "color": "#A855F7", "kind": "gasto"},
-    {"name": "Tecnología y software", "emoji": "💻", "color": "#0EA5E9", "kind": "gasto"},
-    {"name": "Seguros", "emoji": "🛡️", "color": "#64748B", "kind": "gasto"},
-    {"name": "Impuestos y tasas", "emoji": "🏛️", "color": "#475569", "kind": "gasto"},
-    # Personal
-    {"name": "Compras y ropa", "emoji": "🛍️", "color": "#EC4899", "kind": "gasto"},
-    {"name": "Hogar", "emoji": "🛋️", "color": "#8B5CF6", "kind": "gasto"},
-    {"name": "Salud y farmacia", "emoji": "💊", "color": "#EF4444", "kind": "gasto"},
-    {"name": "Cuidado personal", "emoji": "💈", "color": "#F472B6", "kind": "gasto"},
-    {"name": "Gimnasio y deporte", "emoji": "🏋️", "color": "#10B981", "kind": "gasto"},
-    {"name": "Ocio y cultura", "emoji": "🎬", "color": "#EAB308", "kind": "gasto"},
-    {"name": "Viajes", "emoji": "✈️", "color": "#14B8A6", "kind": "gasto"},
-    {"name": "Formación", "emoji": "📚", "color": "#84CC16", "kind": "gasto"},
-    {"name": "Regalos", "emoji": "🎁", "color": "#F43F5E", "kind": "gasto"},
-    {"name": "Apuestas y juego", "emoji": "🎰", "color": "#DC2626", "kind": "gasto"},
+    # Comida y salir
+    {"name": "Supermercado", "emoji": "🛒", "color": "#16A34A", "kind": "gasto", "group": "Comida y salir"},
+    {"name": "Restaurantes y bares", "emoji": "🍽️", "color": "#EA580C", "kind": "gasto", "group": "Comida y salir"},
+    {"name": "Comida a domicilio", "emoji": "🛵", "color": "#F59E0B", "kind": "gasto", "group": "Comida y salir"},
+    {"name": "Fiestas", "emoji": "🎉", "color": "#C026D3", "kind": "gasto", "group": "Comida y salir"},
+    {"name": "Tabaco", "emoji": "🚬", "color": "#92400E", "kind": "gasto", "group": "Comida y salir"},
+    # Moverse
+    {"name": "Transporte", "emoji": "🚇", "color": "#2563EB", "kind": "gasto", "group": "Moverse"},
+    {"name": "Viajes", "emoji": "✈️", "color": "#0D9488", "kind": "gasto", "group": "Moverse"},
+    # Casa y facturas (lo fijo de cada mes)
+    {"name": "Casa y facturas", "emoji": "🏠", "color": "#4F46E5", "kind": "gasto", "group": "Casa y facturas"},
+    {"name": "Suscripciones", "emoji": "🔁", "color": "#7C3AED", "kind": "gasto", "group": "Casa y facturas"},
+    # Compras y personal
+    {"name": "Compras", "emoji": "🛍️", "color": "#DB2777", "kind": "gasto", "group": "Compras y personal"},
+    {"name": "Salud y cuidado personal", "emoji": "💊", "color": "#DC2626", "kind": "gasto", "group": "Compras y personal"},
+    {"name": "Gimnasio y deporte", "emoji": "🏋️", "color": "#059669", "kind": "gasto", "group": "Compras y personal"},
+    {"name": "Formación", "emoji": "📚", "color": "#65A30D", "kind": "gasto", "group": "Compras y personal"},
+    # Ocio
+    {"name": "Ocio y cultura", "emoji": "🎬", "color": "#CA8A04", "kind": "gasto", "group": "Ocio"},
+    {"name": "Apuestas y juego", "emoji": "🎰", "color": "#B91C1C", "kind": "gasto", "group": "Ocio"},
     # Dinero
-    {"name": "Cajero / Efectivo", "emoji": "💵", "color": "#94A3B8", "kind": "gasto"},
-    {"name": "Comisiones e intereses", "emoji": "🏦", "color": "#94A3B8", "kind": "gasto"},
-    {"name": "Transferencias", "emoji": "↔️", "color": "#A1A1AA", "kind": "gasto"},
-    {"name": "Otros", "emoji": "❓", "color": "#9CA3AF", "kind": "gasto"},
+    {"name": "Transferencias", "emoji": "↔️", "color": "#71717A", "kind": "gasto", "group": "Dinero"},
+    {"name": "Cajero / Efectivo", "emoji": "💵", "color": "#64748B", "kind": "gasto", "group": "Dinero"},
+    {"name": "Comisiones e impuestos", "emoji": "🏛️", "color": "#475569", "kind": "gasto", "group": "Dinero"},
+    {"name": "Otros", "emoji": "❓", "color": "#9CA3AF", "kind": "gasto", "group": "Dinero"},
     # Entradas
-    {"name": "Nómina / Ingresos", "emoji": "💰", "color": "#16A34A", "kind": "ingreso"},
-    {"name": "Bizum y reembolsos", "emoji": "↩️", "color": "#4ADE80", "kind": "ingreso"},
+    {"name": "Nómina / Ingresos", "emoji": "💰", "color": "#15803D", "kind": "ingreso", "group": "Entradas"},
+    {"name": "Bizum y reembolsos", "emoji": "↩️", "color": "#22C55E", "kind": "ingreso", "group": "Entradas"},
     # No cuentan ni como gasto ni como ingreso
-    {"name": "Entre mis cuentas", "emoji": "🔄", "color": "#CBD5E1", "kind": "traspaso"},
-    {"name": "Ahorro e inversión", "emoji": "📈", "color": "#0D9488", "kind": "traspaso"},
+    {"name": "Entre mis cuentas", "emoji": "🔄", "color": "#94A3B8", "kind": "traspaso", "group": "Entre cuentas"},
+    {"name": "Ahorro e inversión", "emoji": "📈", "color": "#0F766E", "kind": "traspaso", "group": "Entre cuentas"},
 ]
+
+# Categorías antiguas que se juntan en otra (sus movimientos, reglas y límites pasan a la nueva).
+MERGES: dict[str, str] = {
+    "Combustible": "Transporte",
+    "Vivienda y suministros": "Casa y facturas",
+    "Telefonía e internet": "Casa y facturas",
+    "Seguros": "Casa y facturas",
+    "Tecnología y software": "Suscripciones",
+    "Compras y ropa": "Compras",
+    "Hogar": "Compras",
+    "Regalos": "Compras",
+    "Salud y farmacia": "Salud y cuidado personal",
+    "Cuidado personal": "Salud y cuidado personal",
+    "Impuestos y tasas": "Comisiones e impuestos",
+    "Comisiones e intereses": "Comisiones e impuestos",
+}
+
+_ORDER = {c["name"]: i for i, c in enumerate(DEFAULT_CATEGORIES)}
+
+
+def catalog_info(name: str) -> tuple[int, str]:
+    """(posición, grupo) de una categoría del catálogo; las tuyas van al final, en «Tuyas»."""
+    for c in DEFAULT_CATEGORIES:
+        if normalize(c["name"]) == normalize(name):
+            return _ORDER[c["name"]], c["group"]
+    return 1000, "Tuyas"
+
 
 # Reglas por defecto: (categoría, [palabras clave]). Buscan palabras enteras en el concepto
 # y el comercio, sin acentos ni mayúsculas. Las categorías más concretas van con más
@@ -93,14 +118,14 @@ DEFAULT_RULES: list[tuple[str, list[str]]] = [
                     "sagales", "t-casual", "t casual", "t-usual", "parking", "aparcamiento", "saba",
                     "empark", "telpark", "bsm", "autopista", "peaje", "via-t", "via t", "acciona", "cooltra",
                     "yego", "lime", "voi"]),
-    ("Combustible", ["repsol", "cepsa", "moeve", "galp", "bp", "shell", "petronor", "gasolinera", "carburante",
+    ("Transporte", ["repsol", "cepsa", "moeve", "galp", "bp", "shell", "petronor", "gasolinera", "carburante",
                      "estacion de servicio", "ballenoil", "plenoil", "petroprix", "bonarea gasolinera", "avia",
                      "esclatoil", "meroil", "ionity", "tesla supercharger"]),
-    ("Vivienda y suministros", ["endesa", "iberdrola", "naturgy", "holaluz", "aigues", "aigues de barcelona",
+    ("Casa y facturas", ["endesa", "iberdrola", "naturgy", "holaluz", "aigues", "aigues de barcelona",
                                 "canal de isabel", "agbar", "agua", "gas natural", "totalenergies", "octopus",
                                 "som energia", "factor energia", "repsol luz", "alquiler", "lloguer", "arrendamiento",
                                 "comunidad de propietarios", "comunitat", "fincas", "inmobiliaria", "hipoteca"]),
-    ("Telefonía e internet", ["movistar", "telefonica", "vodafone", "orange", "yoigo", "masmovil", "pepephone",
+    ("Casa y facturas", ["movistar", "telefonica", "vodafone", "orange", "yoigo", "masmovil", "pepephone",
                               "digi", "o2", "jazztel", "lowi", "simyo", "finetwork", "avatel", "adamo", "parlem"]),
     ("Suscripciones", ["netflix", "spotify", "hbo", "disney", "disney plus", "amazon prime", "prime video",
                        "primevideo", "youtube premium", "youtube", "apple.com/bill", "apple com bill", "icloud",
@@ -108,32 +133,32 @@ DEFAULT_RULES: list[tuple[str, list[str]]] = [
                        "dazn", "movistar plus", "filmin", "skyshowtime", "crunchyroll", "audible", "kindle unlimited",
                        "tidal", "deezer", "duolingo", "onlyfans", "xbox game pass", "playstation plus", "ps plus",
                        "nintendo online", "tinder", "bumble", "hinge"]),
-    ("Tecnología y software", ["openai", "chatgpt", "anthropic", "claude.ai", "claude", "github", "vercel",
+    ("Suscripciones", ["openai", "chatgpt", "anthropic", "claude.ai", "claude", "github", "vercel",
                                "supabase", "cursor", "jetbrains", "aws", "amazon web services", "google cloud",
                                "gcp", "azure", "microsoft", "digitalocean", "hetzner", "ovh", "namecheap", "godaddy",
                                "dondominio", "ionos", "hostinger", "cloudflare", "figma", "notion", "canva",
                                "adobe", "midjourney", "perplexity", "replit", "netlify", "railway",                                "heroku", "n8n", "zapier", "make.com", "elevenlabs", "runway", "copilot",
                                "apple developer", "google play", "1password", "bitwarden", "nordvpn", "expressvpn",
                                "proton", "setapp", "raycast"]),
-    ("Seguros", ["seguro", "seguros", "mapfre", "allianz", "axa", "mutua", "mutua madrilena", "linea directa",
+    ("Casa y facturas", ["seguro", "seguros", "mapfre", "allianz", "axa", "mutua", "mutua madrilena", "linea directa",
                  "generali", "zurich", "reale", "catalana occidente", "santalucia", "ocaso", "sanitas", "adeslas",
                  "dkv", "asisa", "cigna", "fiatc"]),
-    ("Impuestos y tasas", ["agencia tributaria", "aeat", "hacienda", "ayuntamiento", "ajuntament", "ibi",
+    ("Comisiones e impuestos", ["agencia tributaria", "aeat", "hacienda", "ayuntamiento", "ajuntament", "ibi",
                            "tasa", "taxa", "dgt", "multa", "seguridad social", "tgss", "autonomos",
                            "generalitat", "notaria", "registro"]),
-    ("Compras y ropa", ["amazon", "amzn", "amazon marketplace", "aliexpress", "shein", "temu", "zara", "pull&bear",
+    ("Compras", ["amazon", "amzn", "amazon marketplace", "aliexpress", "shein", "temu", "zara", "pull&bear",
                         "pull and bear", "bershka", "stradivarius", "massimo dutti", "mango", "primark", "h&m",                         "uniqlo", "nike", "adidas", "jd sports", "foot locker", "snipes", "el corte ingles",
                         "mediamarkt", "media markt", "pccomponentes", "fnac", "apple store", "worten", "vinted",
                         "wallapop", "zalando", "asos", "lefties", "springfield", "cortefiel", "kiabi", "decimas",
                         "sprinter", "zapateria", "joyeria", "pandora", "tous", "miravia", "ebay"]),
-    ("Hogar", ["ikea", "leroy merlin", "bauhaus", "bricomart", "brico depot", "bricodepot", "ferreteria",
+    ("Compras", ["ikea", "leroy merlin", "bauhaus", "bricomart", "brico depot", "bricodepot", "ferreteria",
                "jysk", "maisons du monde", "zara home", "action", "tiger", "flying tiger", "kave home",
                "conforama", "sklum", "lavanderia", "tintoreria", "drogueria"]),
-    ("Salud y farmacia", ["farmacia", "parafarmacia", "clinica", "dentista", "dental", "hospital",
+    ("Salud y cuidado personal", ["farmacia", "parafarmacia", "clinica", "dentista", "dental", "hospital",
                           "optica", "opticalia", "general optica", "multiopticas", "fisioterapia", "fisio",
                           "psicologo", "veterinario", "laboratorio", "medico", "quiron", "teknon", "doctoralia",
                           "promofarma", "atida"]),
-    ("Cuidado personal", ["peluqueria", "perruqueria", "barberia", "barber", "barbershop", "estetica", "manicura",
+    ("Salud y cuidado personal", ["peluqueria", "perruqueria", "barberia", "barber", "barbershop", "estetica", "manicura",
                           "unas", "depilacion", "druni", "primor", "sephora", "douglas", "rituals", "kiko",
                           "perfumeria", "if perfumeria", "spa", "masaje", "tattoo", "tatuaje"]),
     ("Gimnasio y deporte", ["gym", "gimnasio", "gimnas", "fitness", "dir", "basic-fit", "basic fit", "mcfit",
@@ -151,7 +176,7 @@ DEFAULT_RULES: list[tuple[str, list[str]]] = [
     ("Formación", ["udemy", "coursera", "platzi", "domestika", "masterclass", "academia", "autoescuela",
                    "universidad", "universitat", "uoc", "uned", "matricula", "curso", "escuela", "escola",
                    "colegio", "linkedin learning", "codecademy", "frontend masters", "egghead", "oreilly"]),
-    ("Regalos", ["regalo", "floristeria", "interflora", "smartbox", "wonderbox", "donacion",
+    ("Compras", ["regalo", "floristeria", "interflora", "smartbox", "wonderbox", "donacion",
                  "unicef", "cruz roja", "caritas", "medicos sin fronteras", "gofundme"]),
     ("Apuestas y juego", ["bet365", "codere", "sportium", "bwin", "william hill", "pokerstars", "luckia",
                           "betfair", "casino", "casino barcelona", "retabet", "kirolbet", "marca apuestas",
@@ -159,7 +184,7 @@ DEFAULT_RULES: list[tuple[str, list[str]]] = [
                           "tragaperras", "leovegas", "betway", "winamax"]),
     ("Cajero / Efectivo", ["cajero", "reintegro", "retirada efectivo", "disposicion efectivo", "cash withdrawal",
                            "atm withdrawal", "retirada en cajero"]),
-    ("Comisiones e intereses", ["comision", "intereses", "mantenimiento cuenta", "cuota tarjeta",
+    ("Comisiones e impuestos", ["comision", "intereses", "mantenimiento cuenta", "cuota tarjeta",
                                 "plan fee", "revolut premium", "revolut plus", "revolut metal", "revolut ultra",
                                 "fx fee", "exchange fee", "cuota mantenimiento", "descubierto"]),
     ("Nómina / Ingresos", ["nomina", "salario", "sueldo", "salary", "payroll", "paga extra",
@@ -179,9 +204,8 @@ DEFAULT_RULES: list[tuple[str, list[str]]] = [
 ]
 
 # Categorías concretas: sus reglas ganan a las genéricas («fiesta» antes que «bar»).
-SPECIFIC = {"Comida a domicilio", "Fiestas", "Tabaco", "Tecnología y software", "Apuestas y juego",
-            "Ahorro e inversión", "Entre mis cuentas", "Seguros", "Cuidado personal", "Gimnasio y deporte",
-            "Bizum y reembolsos", "Comisiones e intereses", "Impuestos y tasas", "Hogar", "Viajes"}
+SPECIFIC = {"Comida a domicilio", "Fiestas", "Tabaco", "Apuestas y juego", "Ahorro e inversión",
+            "Entre mis cuentas", "Gimnasio y deporte", "Bizum y reembolsos", "Comisiones e impuestos", "Viajes"}
 PRIORITY_SPECIFIC = 450
 PRIORITY_DEFAULT = 500
 
@@ -192,23 +216,23 @@ MCC_RANGES: list[tuple[int, int, str]] = [
     (4011, 4131, "Transporte"), (4111, 4111, "Transporte"), (4121, 4121, "Transporte"),
     (4411, 4411, "Viajes"), (4457, 4468, "Ocio y cultura"), (4511, 4582, "Viajes"),
     (4722, 4722, "Viajes"), (4784, 4784, "Transporte"), (4789, 4789, "Transporte"),
-    (4812, 4816, "Telefonía e internet"), (4899, 4899, "Suscripciones"), (4900, 4900, "Vivienda y suministros"),
-    (5200, 5261, "Hogar"), (5300, 5310, "Supermercado"), (5311, 5311, "Compras y ropa"),
-    (5331, 5331, "Compras y ropa"), (5411, 5411, "Supermercado"), (5422, 5499, "Supermercado"),
-    (5511, 5599, "Transporte"), (5541, 5542, "Combustible"), (5552, 5552, "Combustible"),
-    (5611, 5699, "Compras y ropa"), (5712, 5719, "Hogar"), (5722, 5722, "Hogar"),
-    (5732, 5735, "Compras y ropa"), (5811, 5811, "Restaurantes y bares"), (5812, 5812, "Restaurantes y bares"),
+    (4812, 4816, "Casa y facturas"), (4899, 4899, "Suscripciones"), (4900, 4900, "Casa y facturas"),
+    (5200, 5261, "Compras"), (5300, 5310, "Supermercado"), (5311, 5311, "Compras"),
+    (5331, 5331, "Compras"), (5411, 5411, "Supermercado"), (5422, 5499, "Supermercado"),
+    (5511, 5599, "Transporte"), (5541, 5542, "Transporte"), (5552, 5552, "Transporte"),
+    (5611, 5699, "Compras"), (5712, 5719, "Compras"), (5722, 5722, "Compras"),
+    (5732, 5735, "Compras"), (5811, 5811, "Restaurantes y bares"), (5812, 5812, "Restaurantes y bares"),
     (5813, 5813, "Fiestas"), (5814, 5814, "Restaurantes y bares"), (5815, 5818, "Suscripciones"),
-    (5912, 5912, "Salud y farmacia"), (5940, 5941, "Gimnasio y deporte"), (5942, 5943, "Ocio y cultura"),
-    (5944, 5950, "Compras y ropa"), (5992, 5992, "Regalos"), (5993, 5993, "Tabaco"),
-    (5945, 5945, "Ocio y cultura"), (5977, 5977, "Cuidado personal"), (5999, 5999, "Compras y ropa"),
-    (6010, 6011, "Cajero / Efectivo"), (6300, 6399, "Seguros"), (7011, 7012, "Viajes"),
-    (7032, 7033, "Viajes"), (7230, 7230, "Cuidado personal"), (7297, 7298, "Cuidado personal"),
-    (7372, 7372, "Tecnología y software"), (7512, 7519, "Viajes"), (7523, 7523, "Transporte"),
+    (5912, 5912, "Salud y cuidado personal"), (5940, 5941, "Gimnasio y deporte"), (5942, 5943, "Ocio y cultura"),
+    (5944, 5950, "Compras"), (5992, 5992, "Compras"), (5993, 5993, "Tabaco"),
+    (5945, 5945, "Ocio y cultura"), (5977, 5977, "Salud y cuidado personal"), (5999, 5999, "Compras"),
+    (6010, 6011, "Cajero / Efectivo"), (6300, 6399, "Casa y facturas"), (7011, 7012, "Viajes"),
+    (7032, 7033, "Viajes"), (7230, 7230, "Salud y cuidado personal"), (7297, 7298, "Salud y cuidado personal"),
+    (7372, 7372, "Suscripciones"), (7512, 7519, "Viajes"), (7523, 7523, "Transporte"),
     (7832, 7841, "Ocio y cultura"), (7922, 7922, "Ocio y cultura"), (7929, 7929, "Fiestas"),
     (7941, 7941, "Ocio y cultura"), (7991, 7999, "Ocio y cultura"), (7997, 7997, "Gimnasio y deporte"),
-    (7995, 7995, "Apuestas y juego"), (8011, 8099, "Salud y farmacia"), (8211, 8299, "Formación"),
-    (8398, 8398, "Regalos"), (9211, 9399, "Impuestos y tasas"),
+    (7995, 7995, "Apuestas y juego"), (8011, 8099, "Salud y cuidado personal"), (8211, 8299, "Formación"),
+    (8398, 8398, "Compras"), (9211, 9399, "Comisiones e impuestos"),
 ]
 
 
@@ -237,7 +261,7 @@ def seed_categories_and_rules(session: Session) -> None:
     """Crea las categorías y reglas por defecto y las pone al día cuando cambia el catálogo."""
     if session.query(db.Category).count() == 0:
         for c in DEFAULT_CATEGORIES:
-            session.add(db.Category(is_system=True, **c))
+            session.add(db.Category(is_system=True, **_fields(c)))
         session.flush()
     _upgrade_default_rules(session)
     session.commit()
@@ -251,12 +275,16 @@ def upgrade_catalog(session: Session, force: bool = False) -> bool:
     row = session.get(db.Setting, "catalogo")
     if row is not None and row.value == CATALOG_VERSION and not force:
         return False
+    _merge_old_categories(session)
     existing = {normalize(c.name): c for c in session.query(db.Category).all()}
     for c in DEFAULT_CATEGORIES:
-        if normalize(c["name"]) not in existing:
-            cat = db.Category(is_system=True, **c)
+        cat = existing.get(normalize(c["name"]))
+        if cat is None:
+            cat = db.Category(is_system=True, **_fields(c))
             session.add(cat)
             existing[normalize(c["name"])] = cat
+        elif cat.is_system:
+            cat.color, cat.emoji, cat.kind = c["color"], c["emoji"], c["kind"]
     session.flush()
     session.query(db.Rule).filter(db.Rule.is_learned.is_(False)).delete(synchronize_session=False)
     for cat_name, keywords in DEFAULT_RULES:
@@ -284,6 +312,37 @@ def upgrade_catalog(session: Session, force: bool = False) -> bool:
     reclassify_auto(session)
     reclassify_pending(session)
     return True
+
+
+def _fields(c: dict) -> dict:
+    return {k: v for k, v in c.items() if k != "group"}
+
+
+def _merge_old_categories(session: Session) -> None:
+    """Junta las categorías antiguas en las nuevas (MERGES): movimientos, reglas aprendidas y
+    límite pasan a la nueva y la antigua desaparece. Si la nueva aún no existe, se renombra."""
+    by_name = {normalize(c.name): c for c in session.query(db.Category).all()}
+    for old_name, new_name in MERGES.items():
+        old = by_name.get(normalize(old_name))
+        if old is None:
+            continue
+        new = by_name.get(normalize(new_name))
+        if new is None:
+            old.name = new_name
+            by_name.pop(normalize(old_name))
+            by_name[normalize(new_name)] = old
+            continue
+        session.query(db.Transaction).filter_by(category_id=old.id).update(
+            {db.Transaction.category_id: new.id}, synchronize_session=False)
+        session.query(db.Rule).filter_by(category_id=old.id, is_learned=True).update(
+            {db.Rule.category_id: new.id}, synchronize_session=False)
+        session.query(db.Rule).filter_by(category_id=old.id).delete(synchronize_session=False)
+        session.query(db.BudgetAlert).filter_by(category_id=old.id).delete(synchronize_session=False)
+        if old.budget_mode and not new.budget_mode:
+            new.budget_mode, new.budget_value = old.budget_mode, old.budget_value
+        session.delete(old)
+        by_name.pop(normalize(old_name))
+        session.flush()
 
 
 def _category_by_name(session: Session, name: str) -> int | None:
