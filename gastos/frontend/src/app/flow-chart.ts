@@ -67,7 +67,7 @@ import { isoDate, monthName } from './store.service';
 })
 export class FlowChartComponent {
   data = input<MonthFlow[]>([]);
-  color = input('var(--text)');
+  color = input('var(--accent)');
   mini = input(false, { transform: (v: boolean | string) => v !== false });
   selected = input<string | null>(null);
   /** Cómo se llama cada cosa: «Entra/Sale/Neto» o «Ingresos/Gastos/Balance». */

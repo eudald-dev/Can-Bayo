@@ -27,7 +27,7 @@ import { KIND_ICON } from './casa';
           <div>
             <p class="hud">{{ d.online ? 'Estado' : 'Sin conexión · último estado' }}</p>
             <p class="big">{{ read() }}</p>
-            @if (cmd(); as c) { <p class="hud">Orden · <b>{{ cmdLabel(c) }}</b></p> }
+            @if (cmd(); as c) { <p class="hud">Orden: <b>{{ cmdLabel(c) }}</b></p> }
           </div>
         </section>
 
@@ -70,7 +70,7 @@ import { KIND_ICON } from './casa';
                 <button class="btn" [disabled]="busy()" (click)="act('next')" aria-label="Siguiente"><app-icon name="next" [size]="20" /></button>
               </div>
               <label class="field">
-                <span class="hud">Volumen · <b>{{ d.state.volume ?? 0 }}</b></span>
+                <span class="hud">Volumen <b>{{ d.state.volume ?? 0 }}</b></span>
                 <input type="range" min="0" max="100" step="5" [value]="d.state.volume ?? 0" [disabled]="busy()"
                        (change)="act('set_volume', { level: +$any($event.target).value })" aria-label="Volumen" />
               </label>

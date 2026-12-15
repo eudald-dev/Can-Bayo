@@ -11,9 +11,9 @@ const PARTS = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximum
   host: { class: 'money', '[attr.aria-label]': 'label()', role: 'text' },
   template: `<span aria-hidden="true">{{ parts().sign }}{{ parts().int }}<small>,{{ parts().dec }}&#8239;€</small></span>`,
   styles: [`
-    :host { display: inline-block; font-family: var(--font-display); font-stretch: 112%; font-weight: 700;
-            letter-spacing: -.045em; line-height: .9; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    small { font-size: .42em; font-weight: 600; letter-spacing: -.01em; color: var(--muted); margin-left: .04em; }
+    :host { display: inline-block; font-family: var(--font-display); font-weight: 700;
+            letter-spacing: -.035em; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    small { font-size: .5em; font-weight: 600; letter-spacing: -.01em; color: var(--faint); margin-left: .03em; }
   `],
 })
 export class MoneyComponent {

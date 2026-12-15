@@ -293,14 +293,18 @@ def same_merchant(session: Session, key: str) -> list[db.Transaction]:
     ]
 
 
-def move_merchant(session: Session, key: str, category_id: int) -> int:
-    """Pasa TODO lo de un comercio a una categoría (ya clasificado o no) y lo aprende para
-    lo que llegue. Cuenta como decisión tuya ("manual"). Devuelve cuántos movimientos son."""
+def move_merchant(session: Session, key: str, category_id: int, learn: bool = True,
+                  only_pending: bool = False) -> int:
+    """Pasa TODO lo de un comercio (o lo que contiene un texto) a una categoría, ya
+    clasificado o no, y lo aprende para lo que llegue. Cuenta como decisión tuya ("manual").
+    Devuelve cuántos movimientos son."""
     txns = same_merchant(session, key)
+    if only_pending:
+        txns = [t for t in txns if t.status == "pendiente"]
     for t in txns:
         t.category_id = category_id
         t.status = "manual"
-    if txns:
+    if txns and learn:
         learn_key(session, key, category_id)
     session.commit()
     return len(txns)

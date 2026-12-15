@@ -41,7 +41,7 @@ export function quickAction(d: CasaDevice): QuickAction {
   template: `
     <div class="page">
       <header class="page-head">
-        <p class="hud">{{ casa.devices().length }} aparatos · En marcha <b>{{ running().length }}</b> · <span class="v">{{ updated() }}</span></p>
+        <p class="hud">{{ casa.devices().length }} aparatos@if (running().length) { · {{ running().length }} en marcha }</p>
         <h1 class="wide">Casa</h1>
       </header>
 

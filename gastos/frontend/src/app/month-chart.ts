@@ -33,7 +33,7 @@ import { isoDate, monthName } from './store.service';
     .col { display:flex; flex-direction:column; align-items:center; gap:8px; border:0; background:none; padding:0; min-width:0; color:inherit; }
     .plot { position:relative; flex:1; width:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center;
             border-bottom:1px solid var(--line); }
-    .val { position:absolute; top:0; font:600 12px/18px var(--font-display); font-stretch:112%; font-variant-numeric:tabular-nums;
+    .val { position:absolute; top:0; font:600 12px/18px var(--font-display); font-variant-numeric:tabular-nums;
            white-space:nowrap; transition:opacity var(--dur-ui) var(--ease-out-ui); }
     .val.hidden { opacity:0; }
     /* La barra crece con transform (sin relayout); su altura útil deja sitio a la etiqueta */

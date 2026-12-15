@@ -60,6 +60,15 @@ class TransactionOut(BaseModel):
 class MoveMerchantIn(BaseModel):
     clave: str = Field(min_length=4, max_length=200)
     category_id: int
+    # Recordarlo para lo que llegue (regla). Con una búsqueda puntual puedes no querer.
+    aprender: bool = True
+    # Solo los que aún no tienen categoría (no toca lo que ya clasificaste).
+    solo_pendientes: bool = False
+
+
+class RestoreIn(BaseModel):
+    account_id: str
+    external_id: str
 
 
 class AssignIn(BaseModel):

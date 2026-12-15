@@ -1,3 +1,4 @@
+import json
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -90,6 +91,56 @@ def similares(
     }
 
 
+@router.get("/coincidencias")
+def coincidencias(texto: str = Query(..., max_length=200), session: Session = Depends(get_db)):
+    """¿Cuántos movimientos contienen este texto? (para «clasificar todos los resultados»)."""
+    key = cat.normalize(texto)
+    if not key or cat.is_generic_key(key):
+        return {"clave": key, "total": 0, "pendientes": 0, "generica": bool(key)}
+    txns = cat.same_merchant(session, key)
+    return {"clave": key, "total": len(txns), "pendientes": sum(1 for t in txns if t.status == "pendiente"),
+            "generica": False}
+
+
+@router.delete("/{txn_id}")
+def borrar(txn_id: int, session: Session = Depends(get_db)):
+    """Borra un movimiento. Queda apuntado para que no vuelva al sincronizar o importar, y se
+    puede deshacer con /restaurar."""
+    txn = session.get(db.Transaction, txn_id)
+    if txn is None:
+        raise HTTPException(status_code=404, detail="Movimiento no encontrado")
+    data = {
+        "booking_date": txn.booking_date.isoformat() if txn.booking_date else None,
+        "value_date": txn.value_date.isoformat() if txn.value_date else None,
+        "amount": txn.amount, "currency": txn.currency, "description": txn.description,
+        "counterparty": txn.counterparty, "mcc": txn.mcc, "bank_status": txn.bank_status,
+        "category_id": txn.category_id, "status": txn.status,
+    }
+    session.merge(db.DeletedTransaction(account_id=txn.account_id, external_id=txn.external_id,
+                                        data=json.dumps(data)))
+    session.delete(txn)
+    session.commit()
+    budgets.check_in_background()
+    return {"ok": True, "account_id": txn.account_id, "external_id": txn.external_id}
+
+
+@router.post("/restaurar")
+def restaurar(body: schemas.RestoreIn, session: Session = Depends(get_db)):
+    """Deshace un borrado."""
+    dead = session.get(db.DeletedTransaction, (body.account_id, body.external_id))
+    if dead is None:
+        raise HTTPException(status_code=404, detail="No hay nada que restaurar")
+    d = json.loads(dead.data or "{}")
+    for k in ("booking_date", "value_date"):
+        d[k] = date.fromisoformat(d[k]) if d.get(k) else None
+    if d.get("category_id") and session.get(db.Category, d["category_id"]) is None:
+        d["category_id"], d["status"] = None, "pendiente"
+    session.add(db.Transaction(account_id=body.account_id, external_id=body.external_id, **d))
+    session.delete(dead)
+    session.commit()
+    return {"ok": True}
+
+
 @router.post("/mover-comercio")
 def mover_comercio(body: schemas.MoveMerchantIn, session: Session = Depends(get_db)):
     """Todo lo de un comercio a otra categoría (p. ej. todo «Catering Sol» a «Comida»)."""
@@ -97,7 +148,8 @@ def mover_comercio(body: schemas.MoveMerchantIn, session: Session = Depends(get_
         raise HTTPException(status_code=404, detail="Categoría no encontrada")
     if body.clave.startswith("bizum:"):
         raise HTTPException(status_code=400, detail="Los Bizum a personas se clasifican uno a uno")
-    n = cat.move_merchant(session, cat.normalize(body.clave), body.category_id)
+    n = cat.move_merchant(session, cat.normalize(body.clave), body.category_id,
+                          learn=body.aprender, only_pending=body.solo_pendientes)
     if n == 0:
         raise HTTPException(status_code=404, detail="No hay movimientos de ese comercio")
     budgets.check_in_background()

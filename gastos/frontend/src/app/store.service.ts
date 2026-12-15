@@ -6,7 +6,7 @@ export type Theme = 'auto' | 'light' | 'dark';
 export interface ToastAction { label: string; run: () => void; }
 
 /** Colores de la barra del sistema (theme-color): grafito y papel de la marca. */
-export const THEME_COLOR = { dark: '#0f100d', light: '#eeefe9' } as const;
+export const THEME_COLOR = { dark: '#0b0d12', light: '#f2f3f6' } as const;
 
 /** Claves de la caché que se guardan en el dispositivo para pintar al instante al abrir la app.
  *  Solo datos pequeños; las listas largas de Movimientos se quedan en memoria. */

@@ -246,6 +246,7 @@ def upsert_transactions(session: Session, account: db.Account, raw_txns: list[di
     sirve para no meter dos veces el mismo dentro de una descarga (Enable Banking no garantiza
     ids únicos) y para saber qué cargos «en curso» ya no existen."""
     seen = seen if seen is not None else set()
+    borrados = db.deleted_ids(session, account.id)
     added = 0
     for raw in raw_txns:
         m = _map_transaction(raw)
@@ -259,7 +260,7 @@ def upsert_transactions(session: Session, account: db.Account, raw_txns: list[di
                 n += 1
             ext = m["external_id"] = f"{ext}#{n}"
         seen.add(ext)
-        if session.query(db.Transaction.id).filter_by(account_id=account.id, external_id=ext).first():
+        if ext in borrados or session.query(db.Transaction.id).filter_by(account_id=account.id, external_id=ext).first():
             continue
         category_id = cat.classify(session, m["description"], m["counterparty"], m["amount"])
         session.add(

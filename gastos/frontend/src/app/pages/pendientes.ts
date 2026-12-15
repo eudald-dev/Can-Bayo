@@ -1,3 +1,5 @@
+import { CatIconComponent } from '../cat-icon';
+import { cleanMerchant, merchantName, initial } from '../merchant';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../api.service';
@@ -16,11 +18,11 @@ const PAGE = 40;
 @Component({
   selector: 'app-pendientes',
   standalone: true,
-  imports: [EurPipe, CategorySheetComponent, RouterLink, InViewDirective],
+  imports: [CatIconComponent, EurPipe, CategorySheetComponent, RouterLink, InViewDirective],
   template: `
     <div class="page">
       <header class="page-head">
-        <p class="hud">Revisión · <b>{{ pad(done()) }}</b> / {{ pad(total()) }}</p>
+        <p class="hud">{{ items()?.length ?? 0 }} por revisar@if (done()) { · {{ done() }} hechos }</p>
         <h1 class="wide">Pendientes</h1>
       </header>
 
@@ -39,16 +41,16 @@ const PAGE = 40;
              [attr.aria-valuemax]="total()" [attr.aria-valuenow]="done()">
           <span [style.--v]="total() ? done() / total() : 0"></span>
         </div>
-        <p class="lead">Toca una categoría. Si hay más del mismo comercio, te pregunto si van igual y lo recuerdo para la próxima vez.</p>
+        <p class="lead">Toca una categoría. Si hay más del mismo comercio, te pregunto si van igual.</p>
 
         <div class="list">
           @for (t of visible(); track t.id; let i = $index) {
             <div class="row vt-row" [style.--vtn]="i < 40 ? 'p' + t.id : null">
               <button type="button" class="item" (click)="selected.set(t)" [attr.aria-label]="label(t)">
-                <span class="avatar mono pending" aria-hidden="true">{{ mono(t.counterparty || t.description) }}</span>
+                <span class="avatar pending" aria-hidden="true">{{ ini(t) }}</span>
                 <div class="item-main">
-                  <div class="item-title">{{ t.counterparty || t.description || 'Movimiento' }}</div>
-                  <div class="item-sub">{{ day(t.booking_date) }}@if (t.counterparty && t.description) { · {{ t.description }} }</div>
+                  <div class="item-title">{{ name(t) }}</div>
+                  <div class="item-sub">{{ day(t.booking_date) }}@if (t.counterparty && t.description) { · {{ clean(t.description) }} }</div>
                 </div>
                 <div class="item-end">
                   <span class="amount" [class.pos]="t.amount > 0">{{ t.amount | eur:'sign' }}</span>
@@ -58,7 +60,7 @@ const PAGE = 40;
               <div class="quick" role="group" [attr.aria-label]="'Clasificar ' + (t.counterparty || t.description)">
                 @for (c of t.amount > 0 ? quickIn() : quickOut(); track c.id) {
                   <button type="button" class="chip" (click)="quickPick(t, c.id)">
-                    <span aria-hidden="true">{{ c.emoji }}</span>{{ c.name }}
+                    <app-cat-icon [name]="c.name" [color]="c.color" [small]="true" />{{ c.name }}
                   </button>
                 }
                 <button type="button" class="chip more" (click)="selected.set(t)">Otra…</button>
@@ -72,21 +74,22 @@ const PAGE = 40;
       }
     </div>
 
-    <app-category-sheet [txn]="selected()" [categories]="store.categories()"
-                        (picked)="pickFromSheet($event)" (closed)="selected.set(null)" />
+    <app-category-sheet [txn]="selected()" [categories]="store.categories()" [allowDelete]="true"
+                        (picked)="pickFromSheet($event)" (deleted)="remove()" (closed)="selected.set(null)" />
   `,
   styles: [`
-    .progress { height:3px; background:var(--line); overflow:hidden; }
+    .progress { height:6px; border-radius:3px; background:var(--surface); overflow:hidden; }
     .progress span { display:block; height:100%; background:var(--accent); transform-origin:left; transform:scaleX(var(--v,0));
                      transition:transform var(--dur-base) var(--ease-out); }
     .row { position:relative; background:var(--surface); }
     .row + .row { border-top:1px solid var(--hairline); }
     .row .item { padding-bottom:6px; }
     .quick { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; overscroll-behavior-x:contain;
-             padding:0 14px 12px 66px; scroll-padding-inline:66px 14px; }
+             padding:0 16px 14px 68px; scroll-padding-inline:68px 16px; }
     .quick::-webkit-scrollbar { display:none; }
-    .quick .chip { min-height:34px; padding:0 12px; font-size:13px; }
-    .quick .more { color:var(--muted); border-style:dashed; }
+    .quick .chip { min-height:36px; padding:0 12px 0 4px; font-size:13.5px; gap:7px; background:var(--surface-2); box-shadow:none; }
+    .quick .chip app-cat-icon { --s:28px; }
+    .quick .more { color:var(--muted); padding:0 12px; }
     p.more { text-align:center; padding:12px 0 4px; }
   `],
 })
@@ -107,6 +110,9 @@ export class PendientesPage {
   quickIn = computed(() => this.store.topCategories('ingreso'));
   day = dayLabel;
   mono = monogram;
+  name = merchantName;
+  clean = cleanMerchant;
+  ini = (t: Transaction) => initial(merchantName(t));
   /** Movimientos que se están asignando: no deben reaparecer si llega una lista más vieja. */
   private inFlight = new Set<number>();
 
@@ -141,6 +147,27 @@ export class PendientesPage {
     if (t) this.assign(t, e.id);
   }
 
+  /** Borra el movimiento abierto (p. ej. un duplicado); se puede deshacer. */
+  remove() {
+    const t = this.selected();
+    this.selected.set(null);
+    if (!t) return;
+    this.inFlight.add(t.id);
+    this.store.listChange(() => this.items.update((l) => (l ?? []).filter((x) => x.id !== t.id)));
+    this.store.pendingCount.update((n) => Math.max(0, n - 1));
+    this.api.deleteTxn(t.id).subscribe({
+      next: (ref) => {
+        this.inFlight.delete(t.id);
+        this.store.invalidate();
+        this.store.toast('Movimiento eliminado', {
+          label: 'Deshacer',
+          run: () => this.api.restoreTxn(ref).subscribe({ next: () => { this.store.invalidate(); this.reload(); }, error: () => this.store.toast('No se pudo deshacer') }),
+        });
+      },
+      error: () => { this.inFlight.delete(t.id); this.reload(); this.store.toast('No se pudo eliminar. Inténtalo de nuevo.'); },
+    });
+  }
+
   /** Asigna este y luego pregunta si los demás del mismo comercio van igual (y lo recuerda). */
   private assign(t: Transaction, categoryId: number) {
     this.inFlight.add(t.id);
@@ -159,7 +186,7 @@ export class PendientesPage {
         this.reload(true, (extra) => {
           this.done.update((n) => n + extra);
           const c = this.store.category(categoryId);
-          const name = c ? `${c.emoji} ${c.name}`.trim() : 'Clasificado';
+          const name = c?.name ?? 'Clasificado';
           this.store.toast(extra > 0 ? `${name} · +${extra} parecido${extra === 1 ? '' : 's'}` : name,
             { label: 'Deshacer', run: () => this.undo(t) });
         });

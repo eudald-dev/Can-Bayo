@@ -1,86 +1,83 @@
-/* Marca de Eu · ADN «Precisión cinemática» · tokens v1.0 (8 nov 2026)
-   Escenas oscuras para contar, papel para leer y un solo acento ámbar.
-   Importa este archivo antes que cualquier otro estilo. Las secciones-escena llevan la clase .scene
-   (siempre oscuras); el resto sigue al sistema: oscuro por defecto, papel si el sistema está en claro. */
+/* Mis Gastos · tokens de diseño v2 «Claro y calmado» (dic 2026)
+   Referencias: Copilot Money, Monarch, Revolut. Un fondo que se aparta, superficies blancas
+   sin bordes y color solo con significado: azul para acciones, verde para lo que entra,
+   rojo para avisos y el color de cada categoría para los datos.
+   Claro por defecto; oscuro si el sistema lo pide o con data-theme="dark". */
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  /* color · escena (oscuro, modo por defecto) */
-  --bg: #0f100d;              /* grafito: fondo de escena */
-  --surface: #171914;         /* capas sobre grafito: tarjetas, paneles */
-  --surface-2: #1f221b;       /* capa elevada, hover de filas, píldora activa */
-  --line: #2d3128;            /* bordes y divisores: la profundidad sale de aquí, no de sombras */
-  --text: #ecede5;            /* hueso */
-  --muted: #949a8c;           /* texto secundario y lecturas HUD · 6,6:1 sobre --bg */
-  --accent: #ffb224;          /* ámbar de instrumento: la única señal · 10,6:1 sobre --bg */
-  --on-accent: #140d01;       /* texto sobre ámbar · 10,8:1 */
-  --accent-ink: #8f5600;      /* ámbar para texto sobre claro · 5,2:1 sobre papel */
-  --accent-text: var(--accent); /* el ámbar correcto para texto en cada superficie */
-  --danger: #e5654f;          /* solo errores de formulario; no es un segundo acento · 5,7:1 */
-  --chip: rgb(15 16 13 / .86);  /* fondo de etiquetas sobre fotos */
+  /* superficies */
+  --bg: #f2f3f6;              /* lienzo: gris frío muy claro */
+  --surface: #ffffff;         /* tarjetas y listas */
+  --surface-2: #f2f3f6;       /* rellenos dentro de una tarjeta (campos, segmentos) */
+  --line: #e4e6eb;            /* divisores finos; las tarjetas no llevan borde */
+  --text: #0f1115;
+  --muted: #6b7280;           /* 4,8:1 sobre blanco */
+  --faint: #9ca3af;           /* céntimos, ejes */
 
-  /* materiales: neutros con textura para productos, fondos de foto y 3D */
-  --grafito: #0f100d; --papel: #eeefe9; --tinta: #13140f; --hueso: #ecede5;
-  --oliva: #3b4231; --corcho: #946a46; --hielo: #a3a6b3;
+  /* acción */
+  --accent: #2563eb;
+  --on-accent: #ffffff;
+  --accent-ink: #1d4ed8;
+  --accent-text: var(--accent-ink);
+  --accent-soft: #e8efff;
 
-  /* tipografía: Mona Sans (ejes wdth 75–125 y wght 300–900) + Geist Mono */
-  --font-display: "Mona Sans", "Helvetica Neue", Arial, sans-serif;
-  --font-text: "Mona Sans", "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
-  --fs-body: 17px; --lh-body: 1.55; --measure: 64ch;
-  --fs-hud: 11px; --ls-hud: .09em;
-  --fs-hero: clamp(72px, min(13.4vw, 20.5svh), 216px);  /* titular de portada, condensado */
-  --fs-scene: clamp(54px, 9vw, 132px);                   /* titular de escena, condensado */
-  --fs-1: clamp(44px, 6.6vw, 96px);
-  --fs-2: clamp(36px, 4.4vw, 64px);
-  --fs-3: clamp(28px, 2.8vw, 40px);
-  --fs-4: 24px;
-  --fs-stat: clamp(64px, 9.6vw, 132px);                  /* cifras grandes */
+  /* significado */
+  --pos: #0e9f6e;             /* lo que entra */
+  --pos-soft: #e3f6ee;
+  --neg: #d92d20;             /* por encima de lo normal, límites pasados */
+  --neg-soft: #fdecea;
+  --warn: #b54708;
+  --warn-soft: #fef3e2;
+  --danger: var(--neg);
 
-  /* espacio y retícula */
-  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px;
-  --space-6: 32px; --space-7: 48px; --space-8: 64px; --space-9: 96px; --space-10: 120px;
-  --wrap: 1320px; --gutter: 16px; --nav-h: 60px; --section-y: 96px;
+  --shadow-card: 0 1px 2px rgb(16 24 40 / .04), 0 1px 3px rgb(16 24 40 / .03);
+  --shadow-float: 0 8px 28px rgb(16 24 40 / .12), 0 2px 6px rgb(16 24 40 / .06);
+  --chip: rgb(15 17 21 / .78);
 
-  /* forma: casi sin sombras */
-  --r-hud: 2px; --r-card: 12px; --r-pill: 999px;
+  /* tipografía: Inter variable (servida por la app, eje opsz) */
+  --font-text: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-text);
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  --fs-hud: 13px; --ls-hud: 0;
 
-  /* movimiento: dos velocidades. La interfaz responde en 160–240 ms; las escenas entran en 750–1200 ms */
-  --ease-out-ui: cubic-bezier(.23, 1, .32, 1);    /* respuesta de interfaz · Raycast */
-  --ease-out: cubic-bezier(.19, 1, .22, 1);       /* entradas de escena y texto · Floema, Lando, Linear */
-  --ease-in-out: cubic-bezier(.65, .05, 0, 1);    /* transiciones entre escenas · Lando Norris */
-  --ease-standard: cubic-bezier(.4, 0, .2, 1);    /* cambios de estado y salidas · Dropbox, Apple */
-  --dur-ui: 160ms;      /* hover y pulsación */
-  --dur-fast: 240ms;    /* menús, tooltips, toggles, salidas de hojas */
-  --dur-base: 400ms;    /* paneles, hojas, modales */
-  --dur-reveal: 750ms;  /* entradas al hacer scroll */
-  --dur-scene: 1200ms;  /* cambios de escena o de página */
-  --stagger: 60ms;      /* entre elementos de una misma entrada */
+  /* espacio */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px;
+
+  /* forma */
+  --r-hud: 6px; --r-card: 18px; --r-pill: 999px;
+
+  /* movimiento: la interfaz responde en 160–240 ms */
+  --ease-out-ui: cubic-bezier(.23, 1, .32, 1);
+  --ease-out: cubic-bezier(.19, 1, .22, 1);
+  --ease-in-out: cubic-bezier(.65, .05, 0, 1);
+  --ease-standard: cubic-bezier(.4, 0, .2, 1);
+  --dur-ui: 160ms; --dur-fast: 240ms; --dur-base: 380ms; --dur-reveal: 700ms; --dur-scene: 1000ms; --stagger: 50ms;
 }
 
-/* papel: lectura en claro cuando el sistema está en modo claro, o con data-theme="light" */
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) {
-    color-scheme: light;
-    --bg: #eeefe9; --surface: #ffffff; --surface-2: #f4f5f0; --line: #d5d8cd;
-    --text: #13140f; --muted: #5b5f54; --accent-text: var(--accent-ink); --danger: #b8402c;
+/* oscuro: azul noche, nunca negro puro */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0b0d12; --surface: #151922; --surface-2: #1d2230; --line: #262c3a;
+    --text: #eceef3; --muted: #9aa3b2; --faint: #6b7385;
+    --accent: #5b8cff; --on-accent: #0b0d12; --accent-ink: #8bb0ff; --accent-soft: #1b2745;
+    --pos: #3dd68c; --pos-soft: #12302a; --neg: #ff6b5a; --neg-soft: #3a1a19; --warn: #f5a524; --warn-soft: #33260f;
+    --shadow-card: none; --shadow-float: 0 12px 32px rgb(0 0 0 / .5);
   }
 }
-:root[data-theme="light"] {
-  color-scheme: light;
-  --bg: #eeefe9; --surface: #ffffff; --surface-2: #f4f5f0; --line: #d5d8cd;
-  --text: #13140f; --muted: #5b5f54; --accent-text: var(--accent-ink); --danger: #b8402c;
-}
-
-/* escena: siempre oscura, en cualquier modo */
-.scene, [data-surface="scene"] {
+:root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0f100d; --surface: #171914; --surface-2: #1f221b; --line: #2d3128;
-  --text: #ecede5; --muted: #949a8c; --accent-text: var(--accent); --danger: #e5654f;
-  background: var(--bg); color: var(--text);
+  --bg: #0b0d12; --surface: #151922; --surface-2: #1d2230; --line: #262c3a;
+  --text: #eceef3; --muted: #9aa3b2; --faint: #6b7385;
+  --accent: #5b8cff; --on-accent: #0b0d12; --accent-ink: #8bb0ff; --accent-soft: #1b2745;
+  --pos: #3dd68c; --pos-soft: #12302a; --neg: #ff6b5a; --neg-soft: #3a1a19; --warn: #f5a524; --warn-soft: #33260f;
+  --shadow-card: none; --shadow-float: 0 12px 32px rgb(0 0 0 / .5);
 }
 
-/* menos movimiento: las duraciones largas desaparecen */
+/* «escena»: bloques que antes eran siempre oscuros; ahora siguen al tema */
+.scene, [data-surface="scene"] { background: var(--surface); color: var(--text); }
+
 @media (prefers-reduced-motion: reduce) {
   :root { --dur-ui: 0ms; --dur-fast: 0ms; --dur-base: 0ms; --dur-reveal: 0ms; --dur-scene: 0ms; --stagger: 0ms; }
 }

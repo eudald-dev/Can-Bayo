@@ -156,8 +156,11 @@ def _external_id(raw: dict, account_id: str) -> str:
 def upsert_transactions(session: Session, account: db.Account, raw_txns: list[dict], bank_status: str) -> int:
     """Inserta movimientos nuevos (idempotente por external_id). Devuelve nº de nuevos."""
     added = 0
+    borrados = db.deleted_ids(session, account.id)
     for raw in raw_txns:
         ext_id = _external_id(raw, account.id)
+        if ext_id in borrados:
+            continue
         exists = (
             session.query(db.Transaction)
             .filter_by(account_id=account.id, external_id=ext_id)

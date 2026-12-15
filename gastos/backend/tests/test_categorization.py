@@ -232,3 +232,48 @@ def test_similares_cuenta_pendientes_ejemplos_y_acepta_otra_clave():
     # Claves genéricas o cortas no valen: lo clasificarían todo igual
     assert similares(g1.id, "compra", s)["generica"] is True
     assert similares(g1.id, "ab", s)["otros"] == 0
+
+
+def test_borrar_restaurar_y_no_vuelve_al_sincronizar():
+    from datetime import date
+    from app import enablebanking as eb
+    from app import schemas
+    from app.routers.transactions import borrar, restaurar
+
+    s = make_session()
+    s.add(db.Requisition(id="r", reference="r", institution_id="x"))
+    acc = db.Account(id="a", requisition_id="r")
+    s.add(acc)
+    s.commit()
+    raw = {"entry_reference": "E1", "booking_date": "2026-12-01", "credit_debit_indicator": "DBIT",
+           "transaction_amount": {"amount": "12.50", "currency": "EUR"}, "remittance_information": ["CAFE LUNA"]}
+    assert eb.upsert_transactions(s, acc, [raw]) == 1
+    t = s.query(db.Transaction).one()
+    r = borrar(t.id, s)
+    assert s.query(db.Transaction).count() == 0
+    # La siguiente sincronización no lo vuelve a meter
+    assert eb.upsert_transactions(s, acc, [raw]) == 0
+    restaurar(schemas.RestoreIn(account_id=r["account_id"], external_id=r["external_id"]), s)
+    t = s.query(db.Transaction).one()
+    assert (t.amount, t.booking_date, t.description) == (-12.5, date(2026, 12, 1), "CAFE LUNA")
+    assert s.query(db.DeletedTransaction).count() == 0
+
+
+def test_clasificar_resultados_de_una_busqueda():
+    from app.routers.transactions import coincidencias
+
+    s = make_session()
+    s.add(db.Requisition(id="r", reference="r", institution_id="x"))
+    s.add(db.Account(id="a", requisition_id="r"))
+    ocio = s.query(db.Category).filter_by(name="Ocio y cultura").first()
+    rest = s.query(db.Category).filter_by(name="Restaurantes y bares").first()
+    for ext, desc, st, cid in [("1", "PADEL CLUB NORTE", "pendiente", None), ("2", "PADEL CLUB SUR", "manual", ocio.id),
+                               ("3", "OTRA COSA", "pendiente", None)]:
+        s.add(db.Transaction(account_id="a", external_id=ext, amount=-10, description=desc, status=st, category_id=cid))
+    s.commit()
+    assert coincidencias("Pádel", s) == {"clave": "padel", "total": 2, "pendientes": 1, "generica": False}
+    # Solo los pendientes y sin aprender regla
+    assert cat.move_merchant(s, "padel", rest.id, learn=False, only_pending=True) == 1
+    got = {t.external_id: t.category_id for t in s.query(db.Transaction)}
+    assert got == {"1": rest.id, "2": ocio.id, "3": None}
+    assert cat.classify(s, "PADEL CLUB ESTE", "", -5) is None

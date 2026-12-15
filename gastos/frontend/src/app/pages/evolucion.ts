@@ -1,3 +1,4 @@
+import { CatIconComponent } from '../cat-icon';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../api.service';
@@ -15,7 +16,7 @@ type View = 'grafico' | 'tabla';
 @Component({
   selector: 'app-evolucion',
   standalone: true,
-  imports: [RouterLink, EurPipe, FlowChartComponent, IconComponent],
+  imports: [CatIconComponent, RouterLink, EurPipe, FlowChartComponent, IconComponent],
   template: `
     <div class="page">
       <header class="page-head">
@@ -48,7 +49,7 @@ type View = 'grafico' | 'tabla';
               <div class="list">
                 @for (r of g.rows; track r.category_id) {
                   <a class="item row" [routerLink]="r.category_id ? ['/categoria', r.category_id] : '/pendientes'">
-                    <span class="avatar" [style.--c]="r.color">{{ r.emoji }}</span>
+                    <app-cat-icon [name]="r.name" [color]="r.color" />
                     <div class="item-main">
                       <div class="line">
                         <span class="item-title">{{ r.name }}</span>
@@ -79,7 +80,7 @@ type View = 'grafico' | 'tabla';
                 @for (r of m.filas; track r.category_id) {
                   <tr>
                     <th scope="row" class="cat">
-                      <a [routerLink]="r.category_id ? ['/categoria', r.category_id] : '/pendientes'">{{ r.emoji }} {{ r.name }}</a>
+                      <a [routerLink]="r.category_id ? ['/categoria', r.category_id] : '/pendientes'">{{ r.name }}</a>
                     </th>
                     @for (v of r.valores; track v.mes) {
                       <td [style.--c]="r.color" [style.--a]="tint(r, v)" [class.on]="v.mes === sel()"
@@ -124,7 +125,7 @@ type View = 'grafico' | 'tabla';
     .wrap { overflow-x:auto; border:1px solid var(--line); border-radius:var(--r-card); background:var(--surface); }
     table { border-collapse:separate; border-spacing:0; width:100%; font-size:13px; font-variant-numeric:tabular-nums; }
     th, td { padding:9px 10px; text-align:right; white-space:nowrap; border-bottom:1px solid var(--hairline); }
-    thead th { font:500 var(--fs-hud)/1.2 var(--font-mono); text-transform:uppercase; letter-spacing:var(--ls-hud); color:var(--muted); }
+    thead th { font:600 12.5px/1.2 var(--font-text); color:var(--muted); }
     thead th.on, td.on { box-shadow:inset 0 -2px 0 var(--accent); }
     .cat { position:sticky; left:0; z-index:1; text-align:left; background:var(--surface); max-width:46vw;
            overflow:hidden; text-overflow:ellipsis; font-weight:560; }

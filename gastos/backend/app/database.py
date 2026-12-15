@@ -190,6 +190,22 @@ class Transaction(Base):
     category: Mapped["Category | None"] = relationship()
 
 
+class DeletedTransaction(Base):
+    """Movimiento que has borrado: no vuelve a entrar al sincronizar ni al importar, y se
+    puede restaurar (`data` guarda el movimiento tal cual estaba)."""
+
+    __tablename__ = "deleted_transactions"
+
+    account_id: Mapped[str] = mapped_column(String, primary_key=True)
+    external_id: Mapped[str] = mapped_column(String, primary_key=True)
+    data: Mapped[str] = mapped_column(Text, default="{}")
+    deleted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+def deleted_ids(session, account_id: str) -> set[str]:
+    return {e for (e,) in session.query(DeletedTransaction.external_id).filter_by(account_id=account_id)}
+
+
 class AuthState(Base):
     """`state` de una conexión bancaria en curso (protección anti-CSRF del redirect)."""
 

@@ -6,11 +6,11 @@ import { AuthService } from '../auth.service';
   selector: 'app-login',
   standalone: true,
   template: `
-    <div class="wrap scene">
-      <form class="box" (submit)="submit($event, pw.value)" novalidate>
-        <p class="hud">Acceso · <b>Privado</b></p>
-        <h1 class="wide">Gastos<i aria-hidden="true"></i></h1>
-        <p class="lead">Tu dinero, cada día. Introduce tu contraseña para entrar.</p>
+    <div class="wrap">
+      <form class="box card" (submit)="submit($event, pw.value)" novalidate>
+        <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/></svg></span>
+        <h1>Mis Gastos</h1>
+        <p class="lead">Introduce tu contraseña para entrar.</p>
         <div class="field">
           <label for="pw">Contraseña</label>
           <input #pw id="pw" class="input" type="password" autocomplete="current-password" autofocus
@@ -24,10 +24,11 @@ import { AuthService } from '../auth.service';
     </div>
   `,
   styles: [`
-    .wrap { min-height:100dvh; display:grid; align-items:end; padding:24px 20px calc(32px + var(--safe-bottom)); }
-    .box { width:100%; max-width:400px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }
-    h1 { font-size:56px; line-height:.9; text-transform:uppercase; display:flex; align-items:flex-start; gap:6px; }
-    h1 i { width:12px; height:12px; border-radius:50%; background:var(--accent); margin-top:6px; }
+    .wrap { min-height:100dvh; display:grid; align-items:center; padding:24px 16px calc(32px + var(--safe-bottom)); }
+    .box { width:100%; max-width:400px; margin:0 auto; display:flex; flex-direction:column; gap:14px; padding:28px 22px 22px; }
+    .mark { width:52px; height:52px; border-radius:15px; display:grid; place-items:center; background:var(--accent); color:#fff; }
+    h1 { font-size:28px; font-weight:700; letter-spacing:-.02em; margin-top:4px; }
+    .lead { margin-top:-8px; }
     .field label { font-size:14px; font-weight:600; }
     .err { font-size:13px; color:var(--danger); min-height:1em; }
     .err:empty { display:none; }

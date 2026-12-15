@@ -13,7 +13,7 @@ import { StoreService, longDate, timeAgo } from '../store.service';
   template: `
     <div class="page">
       <header class="page-head">
-        <p class="hud">{{ accounts().length }} cuenta{{ accounts().length === 1 ? '' : 's' }} · Sync <span class="v">{{ ago(store.lastSync()) }}</span></p>
+        <p class="hud">{{ accounts().length }} cuenta{{ accounts().length === 1 ? '' : 's' }} conectada{{ accounts().length === 1 ? '' : 's' }}</p>
         <h1 class="wide">Bancos</h1>
       </header>
 

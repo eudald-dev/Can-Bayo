@@ -1,3 +1,4 @@
+import { CatIconComponent } from '../cat-icon';
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../api.service';
@@ -12,11 +13,11 @@ import { StoreService, Theme } from '../store.service';
 @Component({
   selector: 'app-ajustes',
   standalone: true,
-  imports: [RouterLink, IconComponent],
+  imports: [CatIconComponent, RouterLink, IconComponent],
   template: `
     <div class="page">
       <header class="page-head">
-        <p class="hud">{{ store.categories().length }} categorías · Tema <b>{{ themeLabel() }}</b></p>
+        <p class="hud">{{ store.categories().length }} categorías</p>
         <h1 class="wide">Ajustes</h1>
       </header>
 
@@ -115,7 +116,7 @@ import { StoreService, Theme } from '../store.service';
       <div class="list">
         @for (c of store.categories(); track c.id) {
           <div class="item">
-            <span class="avatar" [style.--c]="c.color">{{ c.emoji || '·' }}</span>
+            <app-cat-icon [name]="c.name" [color]="c.color" />
             <div class="item-main">
               <div class="item-title">{{ c.name }}</div>
               <div class="item-sub">{{ kindLabel[c.kind] }}@if (c.uso) { · {{ c.uso }} mov. }</div>
@@ -130,7 +131,7 @@ import { StoreService, Theme } from '../store.service';
       <h2>Nueva categoría</h2>
       <div class="card card-pad stack">
         <div class="new">
-          <input class="input emoji" placeholder="🙂" maxlength="2" aria-label="Emoji" [value]="emoji()" (input)="emoji.set($any($event.target).value)" />
+          <app-cat-icon [name]="name()" [color]="color()" />
           <input class="input" placeholder="Nombre (p. ej. Gimnasio)" aria-label="Nombre de la categoría" [value]="name()" (input)="name.set($any($event.target).value)" />
           <input class="color" type="color" [value]="color()" (input)="color.set($any($event.target).value)" aria-label="Color" />
         </div>
@@ -153,9 +154,8 @@ import { StoreService, Theme } from '../store.service';
   styles: [`
     .panel-item { margin-top: 8px; }
     button.item { width: 100%; text-align: left; background: none; border: 0; font: inherit; color: inherit; }
-    .new { display:grid; grid-template-columns:56px 1fr 48px; gap:8px; }
-    .emoji { text-align:center; padding:0; font-size:22px; }
-    .color { width:48px; height:48px; padding:4px; border:1px solid var(--line); border-radius:var(--r-field); background:var(--surface); }
+    .new { display:grid; grid-template-columns:40px 1fr 48px; gap:10px; align-items:center; }
+    .color { width:48px; height:48px; padding:4px; border:0; border-radius:var(--r-field); background:var(--surface-2); }
   `],
 })
 export class AjustesPage {

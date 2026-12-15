@@ -11,19 +11,19 @@ import { StoreService } from '../store.service';
     <div class="page">
       <div class="card scene center" aria-live="polite">
         @if (state() === 'loading') {
-          <p class="hud">Conexión · <b>En curso</b></p>
+          <p class="hud">Conectando…</p>
           <div class="spinner"></div>
           <h1 class="wide">Conectando con tu banco</h1>
           <p class="lead">Descargando tus cuentas y movimientos de los últimos 90 días.</p>
         } @else if (state() === 'ok') {
-          <p class="hud">Conexión · <b>Lista</b></p>
+          <p class="hud">Conexión lista</p>
           <span class="readout num">{{ nAccounts() }}</span>
           <h1 class="wide">Banco conectado</h1>
           <p class="lead">{{ nAccounts() === 1 ? 'Cuenta importada' : 'Cuentas importadas' }} con sus movimientos. Lo que no se reconozca te espera en Pendientes.</p>
           <a routerLink="/pendientes" class="btn btn-primary btn-block">Clasificar pendientes</a>
           <a routerLink="/" class="btn btn-block">Ver el resumen</a>
         } @else {
-          <p class="hud">Conexión · Error</p>
+          <p class="hud">No se pudo conectar</p>
           <h1 class="wide">No se pudo conectar</h1>
           <p class="lead">{{ errorMsg() }}</p>
           <a routerLink="/conexion" class="btn btn-primary btn-block">Volver a intentarlo</a>

@@ -1,3 +1,4 @@
+import { CatIconComponent } from '../cat-icon';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../api.service';
@@ -16,14 +17,14 @@ import { StoreService } from '../store.service';
 @Component({
   selector: 'app-categoria',
   standalone: true,
-  imports: [RouterLink, EurPipe, BudgetMeterComponent, CategorySheetComponent, FlowChartComponent, IconComponent, MoneyComponent],
+  imports: [CatIconComponent, RouterLink, EurPipe, BudgetMeterComponent, CategorySheetComponent, FlowChartComponent, IconComponent, MoneyComponent],
   template: `
     <div class="page">
       <header class="page-head">
         <a class="link back" routerLink="/" [queryParams]="{}"><app-icon name="back" [size]="14" [stroke]="2" /> Resumen</a>
         @if (d(); as d) {
           <div class="title">
-            <span class="avatar" [style.--c]="d.category.color">{{ d.category.emoji || '·' }}</span>
+            <app-cat-icon [name]="d.category.name" [color]="d.category.color" />
             <h1 class="wide">{{ d.category.name }}</h1>
           </div>
         } @else { <h1 class="wide">&nbsp;</h1> }
@@ -214,7 +215,7 @@ export class CategoriaPage {
         this.store.invalidate();
         this.store.loadCategories(true);
         this.load();
-        this.store.toast(`${r.cambiados} de ${m.nombre} → ${c ? `${c.emoji} ${c.name}`.trim() : 'categoría'}`);
+        this.store.toast(`${r.cambiados} de ${m.nombre} → ${c?.name ?? 'categoría'}`);
       },
       error: (e) => this.store.toast(e?.error?.detail || 'No se pudo mover'),
     });

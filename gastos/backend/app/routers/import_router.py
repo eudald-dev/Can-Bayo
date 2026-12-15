@@ -81,7 +81,7 @@ async def import_csv(
     existing = {
         e for (e,) in session.query(db.Transaction.external_id)
         .filter(db.Transaction.account_id == account.id, db.Transaction.external_id.in_(ids))
-    }
+    } | db.deleted_ids(session, account.id)
 
     importados = 0
     duplicados = 0

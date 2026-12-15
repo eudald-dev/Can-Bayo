@@ -57,7 +57,7 @@ export class ClassifyFlow {
         <div class="sheet-in">
           <div class="grabber" aria-hidden="true"></div>
           <div class="sheet-scroll body">
-            <p class="hud">Clasificado como {{ a.category?.emoji }} <b>{{ a.category?.name }}</b></p>
+            <p class="hud">Clasificado como <b>{{ a.category?.name }}</b></p>
             <h3 id="cp-title" class="q">
               @if (sim().otros > 0) {
                 ¿Clasifico también los otros {{ sim().otros }} de «{{ sim().comercio }}»?
@@ -111,9 +111,9 @@ export class ClassifyFlow {
   `,
   styles: [`
     .body { padding-top: 4px; display: grid; gap: 12px; }
-    .q { font: 680 21px/1.2 var(--font-display); font-stretch: 112%; letter-spacing: -.015em; overflow-wrap: anywhere; }
+    .q { font: 650 21px/1.25 var(--font-display); letter-spacing: -.015em; overflow-wrap: anywhere; }
     .sub { font-size: 14px; margin-top: -4px; }
-    .ex { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-card); }
+    .ex { list-style: none; margin: 0; padding: 0; background: var(--surface-2); border-radius: 14px; }
     .ex li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 12px; font-size: 14px; }
     .ex li + li { border-top: 1px solid var(--hairline); }
     .ex-t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

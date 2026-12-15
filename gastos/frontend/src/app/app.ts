@@ -38,7 +38,7 @@ const PULL_MAX = 120;
     @if (!bare()) {
       <header class="topbar" [class.scrolled]="scrolled()">
         <span class="title">{{ title() }}</span>
-        <span class="hud">Sync · <span class="v">{{ syncLabel() }}</span></span>
+        <span class="hud">{{ syncText() }}</span>
         <button class="icon-btn" (click)="store.refreshAll()" [disabled]="store.refreshing()" aria-label="Actualizar">
           <app-icon name="refresh" [size]="20" [class.spinning]="store.refreshing()" />
         </button>
@@ -46,7 +46,7 @@ const PULL_MAX = 120;
 
       <aside class="sidebar">
         <div class="brand wide">Gastos<i aria-hidden="true"></i></div>
-        <p class="hud">Sync · <span class="v">{{ syncLabel() }}</span></p>
+        <p class="hud">{{ syncText() }}</p>
         <nav aria-label="Navegación principal">
           @for (n of desktopNav; track n.path) {
             <a [routerLink]="n.path" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: !!n.exact }"
@@ -129,6 +129,7 @@ export class App {
   scrolled = signal(false);
   private now = signal(Date.now());
   syncLabel = computed(() => (this.now(), timeAgo(this.store.lastSync())));
+  syncText = computed(() => (this.store.lastSync() == null ? 'Sin sincronizar' : `Actualizado ${this.syncLabel()}`));
 
   // Bancos se usa poco (una vez cada ~90 días): en el móvil vive en Ajustes. Casa tiene pestaña
   // propia; Mes a mes sigue en la barra lateral y en Ajustes → Control.

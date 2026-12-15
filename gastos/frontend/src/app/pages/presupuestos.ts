@@ -1,3 +1,4 @@
+import { CatIconComponent } from '../cat-icon';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../api.service';
@@ -14,11 +15,11 @@ import { StoreService, monthName } from '../store.service';
 @Component({
   selector: 'app-presupuestos',
   standalone: true,
-  imports: [RouterLink, EurPipe, BudgetMeterComponent, IconComponent, MoneyComponent],
+  imports: [CatIconComponent, RouterLink, EurPipe, BudgetMeterComponent, IconComponent, MoneyComponent],
   template: `
     <div class="page">
       <header class="page-head">
-        <p class="hud">@if (b(); as b) { <span class="cap">{{ month(b.mes) }}</span> · Día {{ pad(b.dia) }} / {{ b.dias }} }</p>
+        <p class="hud">@if (b(); as b) { <span class="cap">{{ month(b.mes) }}</span> · día {{ b.dia }} de {{ b.dias }} }</p>
         <h1 class="wide">Presupuestos</h1>
         <p class="lead">Ponle un límite al mes a lo que quieras vigilar, en euros o en % de lo que ingresas. Te aviso al llegar al 80 % y al pasarte.</p>
       </header>
@@ -81,7 +82,7 @@ import { StoreService, monthName } from '../store.service';
         <div class="list">
           @for (i of b.items; track i.category_id) {
             <div class="item lim" [id]="'lim-' + i.category_id" [class.focus]="i.category_id === focus()">
-              <span class="avatar" [style.--c]="i.color">{{ i.emoji || '·' }}</span>
+              <app-cat-icon [name]="i.name" [color]="i.color" />
               <div class="item-main stack">
                 <div class="line">
                   <a class="item-title" [routerLink]="['/categoria', i.category_id]">{{ i.name }}</a>
@@ -111,7 +112,7 @@ import { StoreService, monthName } from '../store.service';
             </div>
           }
         </div>
-        <p class="hud">La marca vertical de cada barra es lo que tocaría llevar gastado a día {{ pad(b.dia) }}.</p>
+        <p class="hud">La marca vertical de cada barra es lo que tocaría llevar gastado a día {{ b.dia }}.</p>
       } @else if (error()) {
         <div class="alert danger" role="alert">
           <app-icon name="alert" [size]="20" />

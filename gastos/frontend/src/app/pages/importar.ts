@@ -11,7 +11,7 @@ import { StoreService } from '../store.service';
   template: `
     <div class="page">
       <header class="page-head">
-        <p class="hud">Extracto · CSV · XLS · <b>Sabadell</b> · Revolut</p>
+        <p class="hud">CSV o Excel de Sabadell, Revolut u otro banco</p>
         <h1 class="wide">Importar</h1>
       </header>
       <p class="lead">Descarga el extracto desde tu banco y súbelo aquí. Se clasifica solo y lo que no se reconozca irá a Pendientes.</p>

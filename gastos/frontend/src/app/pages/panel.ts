@@ -19,7 +19,7 @@ type WakeLock = { release(): Promise<void> };
     <div class="panel">
       <header>
         <div>
-          <p class="hud">{{ date() }} · En marcha <b>{{ running() }}</b></p>
+          <p class="hud">{{ date() }}@if (running()) { · {{ running() }} en marcha }</p>
           <p class="clock num">{{ time() }}</p>
         </div>
         <button class="btn btn-ghost btn-sm" (click)="exit()">Salir</button>

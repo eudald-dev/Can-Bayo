@@ -44,7 +44,7 @@ import { IconComponent } from './icon';
     .pace { position:absolute; top:-4px; bottom:-4px; width:2px; margin-left:-1px; border-radius:1px; background:var(--text); }
     .legend { display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:var(--fs-sub); }
     .legend .num { font-size:14px; white-space:nowrap; }
-    .st { display:inline-flex; align-items:center; gap:4px; font:500 var(--fs-hud)/1.4 var(--font-mono);
+    .st { display:inline-flex; align-items:center; gap:4px; font:550 12.5px/1.4 var(--font-text);
           letter-spacing:var(--ls-hud); text-transform:uppercase; color:var(--muted); white-space:nowrap; }
     .st.warn { color:var(--accent-text); }
     .st.over { color:var(--danger); }

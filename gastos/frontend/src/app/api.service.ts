@@ -114,10 +114,25 @@ export class ApiService {
   }
 
   /** Todo lo de un comercio a una categoría (ya clasificado o no) y lo aprende. */
-  moveMerchant(clave: string, categoryId: number) {
+  moveMerchant(clave: string, categoryId: number, opts: { aprender?: boolean; solo_pendientes?: boolean } = {}) {
     return this.http.post<{ cambiados: number; comercio: string }>(`${BASE}/transactions/mover-comercio`, {
-      clave, category_id: categoryId,
+      clave, category_id: categoryId, ...opts,
     });
+  }
+
+  /** Cuántos movimientos contienen un texto (para clasificar los resultados de una búsqueda). */
+  matches(texto: string) {
+    return this.http.get<{ clave: string; total: number; pendientes: number; generica: boolean }>(
+      `${BASE}/transactions/coincidencias?texto=${encodeURIComponent(texto)}`);
+  }
+
+  /** Borra un movimiento (no vuelve al sincronizar). Devuelve lo necesario para deshacerlo. */
+  deleteTxn(txnId: number) {
+    return this.http.delete<{ ok: boolean; account_id: string; external_id: string }>(`${BASE}/transactions/${txnId}`);
+  }
+
+  restoreTxn(ref: { account_id: string; external_id: string }) {
+    return this.http.post<{ ok: boolean }>(`${BASE}/transactions/restaurar`, ref);
   }
 
   unassign(txnId: number): Observable<Transaction> {
