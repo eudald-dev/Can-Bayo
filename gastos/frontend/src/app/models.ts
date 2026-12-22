@@ -221,3 +221,44 @@ export interface CasaProvider {
 }
 
 export interface CasaStatus { activa: boolean; motivo: string | null; proveedores: string[]; }
+
+/** Mi dinero (RF-027): saldo de una cuenta según RN-011. */
+export interface CuentaDinero {
+  id: string;
+  nombre: string;
+  alias: string;
+  banco: string;
+  moneda: string;
+  saldo: number | null; // en euros
+  saldo_moneda: number | null; // en la moneda de la cuenta
+  fuente: 'banco' | 'manual' | 'sin_saldo';
+  fecha: string | null; // hora del saldo del banco o día del saldo de referencia
+  incluida: boolean;
+  conectada: boolean;
+  ultimo_movimiento: string | null;
+  saldo_referencia: number | null;
+  fecha_referencia: string | null;
+}
+
+export interface Dinero {
+  total: number;
+  actualizado: string | null;
+  cuentas: CuentaDinero[];
+  historia: { dia: string; total: number }[];
+  prevision: {
+    fin_mes: number;
+    gasto_restante: number;
+    ingresos_esperados: number;
+    con_nomina: number;
+    dia_nomina: number | null;
+    nomina_recibida: boolean;
+  };
+  sin_cambio: number;
+}
+
+export interface CuentaPatch {
+  alias?: string;
+  incluida?: boolean;
+  saldo_referencia?: number | null;
+  fecha_referencia?: string;
+}

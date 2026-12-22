@@ -86,6 +86,60 @@ def transactions(session: Session, desde: date | None = None, hasta: date | None
     return q.all()
 
 
+def cumulative_spend(txns, start: date, days: int) -> list[float]:
+    """Gasto acumulado al final de cada día de un tramo (`start` y `days` días), contado igual
+    que `split`: neto por categoría (una devolución resta de su categoría), sin traspasos, en
+    euros, y lo pendiente por su signo. El último valor coincide con el total de gastos de
+    `split` para esos movimientos (RNF-012)."""
+    by_day: dict[int, list[tuple[int, float]]] = defaultdict(list)
+    pend_out = [0.0] * days
+    for t in txns:
+        amount = eur_of(t)
+        if amount is None or not t.booking_date:
+            continue
+        i = (t.booking_date - start).days
+        if not 0 <= i < days:
+            continue
+        c = t.category
+        if c is None:
+            if amount < 0:
+                pend_out[i] += -amount
+            continue
+        if c.kind == "traspaso":
+            continue
+        by_day[i].append((c.id, amount))
+    running: dict[int, float] = defaultdict(float)
+    pend = 0.0
+    out = []
+    for i in range(days):
+        for cid, amount in by_day.get(i, []):
+            running[cid] += amount
+        pend += pend_out[i]
+        out.append(round(sum(-v for v in running.values() if v < 0) + pend, 2))
+    return out
+
+
+def month_cumulative(session: Session, mes: str) -> list[float]:
+    """Curva del gasto acumulado de un mes, un valor por día."""
+    start, end = month_bounds(mes)
+    return cumulative_spend(transactions(session, start, end), start, (end - start).days + 1)
+
+
+def normal_cumulative(session: Session, mes: str, n: int = 6) -> tuple[list[float], int]:
+    """«Mes normal»: media de las curvas de los `n` meses completos anteriores con gasto,
+    alineadas por día (un mes más corto repite su último valor). Devuelve (curva, meses usados)."""
+    start, end = month_bounds(mes)
+    days = (end - start).days + 1
+    curves = []
+    for i in range(1, n + 1):
+        cur = month_cumulative(session, month_key(add_months(start, -i)))
+        if cur and cur[-1] > 0:
+            curves.append([cur[min(d, len(cur) - 1)] for d in range(days)])
+    if not curves:
+        return [], 0
+    return [round(sum(c[d] for c in curves) / len(curves), 2) for d in range(days)], len(curves)
+
+
 # ---------------------------------------------------------------------------
 # Fechas
 # ---------------------------------------------------------------------------

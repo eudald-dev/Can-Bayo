@@ -318,6 +318,7 @@ def sync_account(session: Session, account: db.Account) -> int:
         best = _pick_balance(balances)
         if best is not None:
             account.balance = best
+            account.balance_at = datetime.now(timezone.utc)  # «Del banco · hace 2 h» (RN-011)
     except EnableBankingError:
         pass
 

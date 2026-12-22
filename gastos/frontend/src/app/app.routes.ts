@@ -23,6 +23,10 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/categoria').then((m) => m.CategoriaPage),
   },
   {
+    path: 'dinero', canActivate: [authGuard], data: { title: 'Mi dinero' },
+    loadComponent: () => import('./pages/dinero').then((m) => m.DineroPage),
+  },
+  {
     path: 'presupuestos', canActivate: [authGuard], data: { title: 'Presupuestos' },
     loadComponent: () => import('./pages/presupuestos').then((m) => m.PresupuestosPage),
   },

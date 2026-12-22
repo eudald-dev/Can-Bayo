@@ -83,6 +83,12 @@ class Account(Base):
     currency: Mapped[str] = mapped_column(String, default="EUR")
     balance: Mapped[float] = mapped_column(Float, default=0.0)
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Mi dinero (RF-027, RN-011)
+    balance_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # hora del saldo del banco
+    alias: Mapped[str] = mapped_column(String, default="")  # nombre corto («Sabadell», «Revolut · florines»)
+    include_in_total: Mapped[bool] = mapped_column(Boolean, default=True)
+    manual_balance: Mapped[float | None] = mapped_column(Float, nullable=True)  # saldo de referencia (sin conexión)
+    manual_balance_at: Mapped[date | None] = mapped_column(Date, nullable=True)  # día del saldo de referencia
 
     requisition: Mapped["Requisition"] = relationship(back_populates="accounts")
     transactions: Mapped[list["Transaction"]] = relationship(back_populates="account")

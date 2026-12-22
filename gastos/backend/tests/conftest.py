@@ -17,3 +17,4 @@ os.environ["AUTO_SYNC_HOURS"] = "0"  # sin sincronización automática durante l
 os.environ["ENABLE_APPLICATION_ID"] = ""
 os.environ["ENABLE_PRIVATE_KEY_PATH"] = ""
 os.environ["ENABLE_PRIVATE_KEY"] = ""
+os.environ["FX_OFFLINE"] = "1"  # ni el BCE: los cambios se simulan en cada test

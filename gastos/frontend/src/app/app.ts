@@ -141,7 +141,9 @@ export class App {
     { path: '/ajustes', label: 'Ajustes', icon: 'settings' },
   ];
   desktopNav: NavItem[] = [
-    ...this.tabs.slice(0, 3),
+    ...this.tabs.slice(0, 1),
+    { path: '/dinero', label: 'Mi dinero', icon: 'wallet' },
+    ...this.tabs.slice(1, 3),
     { path: '/evolucion', label: 'Mes a mes', icon: 'calendar' },
     { path: '/casa', label: 'Casa', icon: 'home' },
     { path: '/presupuestos', label: 'Presupuestos', icon: 'target' },

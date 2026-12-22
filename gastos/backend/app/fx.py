@@ -14,6 +14,7 @@ from __future__ import annotations
 import csv
 import io
 import logging
+import os
 import xml.etree.ElementTree as ET
 import zipfile
 from datetime import date, timedelta
@@ -81,6 +82,8 @@ def parse_ecb_csv(text: str) -> dict[str, dict[date, float]]:
 
 def fetch_ecb(full: bool) -> dict[str, dict[date, float]]:
     """Descarga los cambios públicos del BCE (últimos 90 días o el histórico completo)."""
+    if os.environ.get("FX_OFFLINE") == "1":  # los tests nunca salen a la red
+        raise RuntimeError("Cambios del BCE desactivados (FX_OFFLINE=1)")
     if full:
         r = httpx.get(ECB_HIST, timeout=30, follow_redirects=True)
         r.raise_for_status()
@@ -147,7 +150,7 @@ def ensure_rates(session: Session, needed: dict[str, set[date]], today: date | N
 
 def to_eur(session: Session, amount: float, currency: str | None, day: date | None = None) -> float | None:
     """Importe en euros (para saldos): None si no hay cambio disponible."""
-    if is_eur(currency):
+    if is_eur(currency) or amount == 0:
         return amount
     rate = rate_on(session, currency or "", day or date.today())
     return round(amount / rate, 2) if rate else None

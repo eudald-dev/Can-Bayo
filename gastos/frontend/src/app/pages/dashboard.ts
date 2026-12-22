@@ -3,7 +3,7 @@ import { merchantName, initial } from '../merchant';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../api.service';
-import { Budgets, Consent, Dashboard, DashboardCategory, MonthTotal, Transaction } from '../models';
+import { Budgets, Consent, Dashboard, DashboardCategory, Dinero, MonthTotal, Transaction } from '../models';
 import { BudgetMeterComponent } from '../budget-meter';
 import { EurPipe, eur } from '../eur.pipe';
 import { IconComponent } from '../icon';
@@ -11,7 +11,7 @@ import { MoneyComponent } from '../money';
 import { MonthChartComponent } from '../month-chart';
 import { DonutChartComponent } from '../donut-chart';
 import { PERIODS, Period, periodLabel, periodRange, prevLabel } from '../period';
-import { StoreService, dayLabel, isoDate, longDate, monogram, monthName } from '../store.service';
+import { StoreService, dayLabel, isoDate, longDate, monogram, monthName, timeAgo } from '../store.service';
 
 @Component({
   selector: 'app-dashboard',
@@ -45,6 +45,16 @@ import { StoreService, dayLabel, isoDate, longDate, monogram, monthName } from '
       @for (k of [navLabel() + view()]; track k) {
       <div class="cols" [class.from-left]="dir() < 0" [class.from-right]="dir() > 0">
         <div class="col-left">
+          <!-- Tu dinero (RF-027): el total de todas las cuentas, siempre a la vista -->
+          @if (dinero(); as dn) {
+            <a class="card mc" routerLink="/dinero" [attr.aria-label]="'Tu dinero: ' + money(dn.total) + '. Abrir Mi dinero'">
+              <span class="mc-k">Tu dinero <small>{{ dn.actualizado ? ago(dn.actualizado) : '' }}</small></span>
+              <app-money class="mc-n" [value]="dn.total" [animate]="true" />
+              <span class="mc-acc">
+                @for (c of cuentasDinero(); track c.id) { <span>{{ c.nombre }} <b>{{ c.saldo | eur }}</b></span> }
+              </span>
+            </a>
+          }
           @if (data(); as d) {
             <section class="card hero" aria-label="Gasto del periodo. Desliza para cambiar de mes"
                      (touchstart)="swipeStart($event)" (touchend)="swipeEnd($event)">
@@ -261,6 +271,10 @@ import { StoreService, dayLabel, isoDate, longDate, monogram, monthName } from '
     .mlabel { position:relative; min-width:112px; text-align:center; font-weight:650; font-size:15px; white-space:nowrap; }
     .mlabel input { position:absolute; inset:0; opacity:0; width:100%; cursor:pointer; }
     .donut-card { padding:20px 16px; }
+    .mc { display:grid; gap:4px; padding:16px 18px; color:inherit; text-decoration:none; }
+    .mc-k { font-size:14px; font-weight:550; color:var(--muted); } .mc-k small { float:right; font-size:12px; font-weight:500; }
+    .mc-n { font-size:34px; }
+    .mc-acc { display:flex; flex-wrap:wrap; gap:2px 14px; font-size:13px; color:var(--muted); } .mc-acc b { color:var(--text); font-weight:600; }
     .cap { text-transform:capitalize; }
     .hero { padding:20px 20px 18px; display:grid; gap:10px; }
     .hero-k { font-size:14px; font-weight:550; color:var(--muted); }
@@ -318,6 +332,12 @@ export class DashboardPage {
   isCurrentMonth = computed(() => this.view() === 'mes' && this.month() === this.currentMonth);
   data = signal<Dashboard | null>(null);
   recent = signal<Transaction[]>(this.store.cached('recent') ?? []);
+  dinero = signal<Dinero | null>(this.store.cached<Dinero>('dinero') ?? null);
+  /** Cuentas que suman, sin los bolsillos vacíos en otra moneda. */
+  cuentasDinero = computed(() => (this.dinero()?.cuentas ?? [])
+    .filter((c) => c.incluida && c.saldo !== null && (c.moneda === 'EUR' || c.saldo !== 0)));
+  ago = timeAgo;
+  money = (v: number) => eur(v);
   months = signal<MonthTotal[]>(this.store.cached('mensual') ?? []);
   consents = signal<Consent[]>(this.store.cached('consents-all') ?? []);
   today = longDate();
@@ -481,6 +501,7 @@ export class DashboardPage {
       if (key === this.shownKey) this.data.set(this.store.remember(key, d));
     });
     this.api.transactions({ limit: '5' }).subscribe((t) => this.recent.set(this.store.remember('recent', t)));
+    this.api.dinero().subscribe({ next: (dn) => this.dinero.set(this.store.remember('dinero', dn)), error: () => {} });
     this.api.mensual(6).subscribe((m) => this.months.set(this.store.remember('mensual', m)));
     this.api.budgets().subscribe({ next: (b) => this.budgets.set(this.store.remember('budgets', b)), error: () => {} });
     this.api.consents().subscribe({ next: (c) => this.consents.set(this.store.remember('consents-all', c)), error: () => {} });

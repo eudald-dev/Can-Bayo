@@ -8,7 +8,9 @@ import {
   Category,
   CategoryDetail,
   Consent,
+  CuentaPatch,
   Dashboard,
+  Dinero,
   Institution,
   Matrix,
   Similar,
@@ -21,6 +23,16 @@ const BASE = '/api';
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private http = inject(HttpClient);
+
+  /** Mi dinero (API-015): total, cuentas, evolución y previsión. */
+  dinero(): Observable<Dinero> {
+    return this.http.get<Dinero>(`${BASE}/dinero`);
+  }
+
+  /** Alias, «contar en el total» y saldo de referencia de una cuenta (API-016). */
+  patchCuenta(id: string, body: CuentaPatch): Observable<Dinero> {
+    return this.http.patch<Dinero>(`${BASE}/dinero/cuentas/${encodeURIComponent(id)}`, body);
+  }
 
   health() {
     return this.http.get<{ ok: boolean; gocardless_configurado: boolean; base_datos: string }>(

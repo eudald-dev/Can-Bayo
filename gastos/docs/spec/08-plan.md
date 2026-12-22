@@ -365,7 +365,7 @@ Hecho el 2026-12-22: `app/fx.py` (ficheros públicos del BCE: 90 días o histór
 
 ### T-022 · Mi dinero: saldo total unificado
 - **Fase:** F4
-- **Estado:** pendiente
+- **Estado:** en curso
 - **Cubre:** RF-027, RN-011, HU-018, UI-016, UI-003, API-015, API-016
 - **Depende de:** T-020, T-021
 
@@ -373,11 +373,13 @@ Campos nuevos de `accounts` (04-modelo-datos), cálculo del saldo de cada cuenta
 
 **Archivos / áreas:** `backend/app/dinero.py` (nuevo), `routers/dinero_router.py` (nuevo), `database.py`, `enablebanking.py` (`balance_at`), `schemas.py`, `frontend/src/app/pages/dinero.ts` (nuevo), `line-chart.ts` (nuevo), `pages/dashboard.ts`, `api.service.ts`, `models.ts`, `app.routes.ts`, `app.ts`.
 
+Código hecho el 2026-12-22 (`dinero.py`, `/api/dinero`, `line-chart.ts`, `pages/dinero.ts`, tarjeta en el Resumen); falta comprobar el total con los saldos reales cuando se recupere Revolut en producción (T-020).
+
 **Criterios de hecho**
-- [ ] Tests de RN-011: saldo del banco, saldo de referencia más movimientos posteriores, cuenta excluida, bolsillo en otra moneda, evolución hacia atrás y previsión
+- [x] Tests de RN-011: saldo del banco, saldo de referencia más movimientos posteriores, cuenta excluida, bolsillo en otra moneda, evolución hacia atrás y previsión
 - [ ] Tras sincronizar, «Tu dinero» es la suma de los saldos de Sabadell y Revolut que da el banco (HU-018 CA-1: hoy, 4,07 € + 4,06 € = 8,13 €)
-- [ ] Mi dinero comprobada con capturas a 390 px en claro y oscuro
-- [ ] Build sin superar los presupuestos de tamaño
+- [x] Mi dinero comprobada con capturas a 390 px en claro y oscuro
+- [x] Build sin superar los presupuestos de tamaño
 
 ### T-023 · Cifras por categoría y mes, revisadas
 - **Fase:** F4

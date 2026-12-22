@@ -231,3 +231,53 @@ class CategoryDetail(BaseModel):
     comercios: list[Merchant]
     meses: list[MonthFlow]
     presupuesto: BudgetItem | None = None
+
+
+# ---------------------------------------------------------------------------
+# Mi dinero (RF-027, API-015, API-016)
+# ---------------------------------------------------------------------------
+class CuentaDinero(BaseModel):
+    id: str
+    nombre: str
+    alias: str = ""
+    banco: str = ""
+    moneda: str = "EUR"
+    saldo: float | None  # en euros
+    saldo_moneda: float | None  # en la moneda de la cuenta
+    fuente: Literal["banco", "manual", "sin_saldo"]
+    fecha: str | None  # hora del saldo del banco o día del saldo de referencia
+    incluida: bool = True
+    conectada: bool = False
+    ultimo_movimiento: str | None = None
+    saldo_referencia: float | None = None
+    fecha_referencia: str | None = None
+
+
+class HistoriaDia(BaseModel):
+    dia: str
+    total: float
+
+
+class PrevisionDinero(BaseModel):
+    fin_mes: float  # dinero a fin de mes si se gasta como un mes normal, sin nómina
+    gasto_restante: float
+    ingresos_esperados: float
+    con_nomina: float
+    dia_nomina: int | None = None
+    nomina_recibida: bool = False
+
+
+class DineroOut(BaseModel):
+    total: float
+    actualizado: str | None
+    cuentas: list[CuentaDinero]
+    historia: list[HistoriaDia]
+    prevision: PrevisionDinero
+    sin_cambio: int = 0
+
+
+class CuentaPatch(BaseModel):
+    alias: str | None = Field(default=None, max_length=40)
+    incluida: bool | None = None
+    saldo_referencia: float | None = Field(default=None, ge=-10_000_000, le=10_000_000)
+    fecha_referencia: date | None = None
