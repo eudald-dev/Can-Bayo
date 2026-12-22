@@ -27,6 +27,10 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/dinero').then((m) => m.DineroPage),
   },
   {
+    path: 'avisos', canActivate: [authGuard], data: { title: 'Avisos' },
+    loadComponent: () => import('./pages/avisos').then((m) => m.AvisosPage),
+  },
+  {
     path: 'presupuestos', canActivate: [authGuard], data: { title: 'Presupuestos' },
     loadComponent: () => import('./pages/presupuestos').then((m) => m.PresupuestosPage),
   },

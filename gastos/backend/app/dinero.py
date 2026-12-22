@@ -147,8 +147,15 @@ def forecast(session: Session, total: float, today: date) -> dict:
             "nomina_recibida": bool(nomina and nomina["recibida"])}
 
 
-def summary(session: Session, today: date | None = None) -> dict:
+def totals(session: Session, today: date | None = None) -> tuple[float, list[dict]]:
+    """Dinero total (RN-011) y las cuentas que suman, sin la evolución ni la previsión."""
     today = today or date.today()
+    views = _views(session, today)
+    included = [v for v in views if v["incluida"] and v["saldo"] is not None]
+    return round(sum(v["saldo"] for v in included), 2), included
+
+
+def _views(session: Session, today: date) -> list[dict]:
     accounts = session.query(db.Account).options(joinedload(db.Account.requisition)).all()
     # Cambio del día para los saldos en otra moneda (como mucho una descarga al día por moneda).
     needed = {(a.currency or "EUR").upper(): {today} for a in accounts
@@ -160,6 +167,12 @@ def summary(session: Session, today: date | None = None) -> dict:
             session.rollback()
     views = [account_view(session, a, today) for a in accounts]
     views.sort(key=lambda v: (not v["incluida"], v["saldo"] is None, -(v["saldo"] or 0)))
+    return views
+
+
+def summary(session: Session, today: date | None = None) -> dict:
+    today = today or date.today()
+    views = _views(session, today)
     included = [v for v in views if v["incluida"] and v["saldo"] is not None]
     total = round(sum(v["saldo"] for v in included), 2)
     fechas = [v["fecha"] for v in included if v["fuente"] == "banco" and v["fecha"]]

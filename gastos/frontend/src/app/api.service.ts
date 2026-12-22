@@ -3,6 +3,8 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   Account,
+  AvisoPrefs,
+  Avisos,
   BudgetMode,
   Budgets,
   Category,
@@ -103,6 +105,23 @@ export class ApiService {
 
   pushTest() {
     return this.http.post<{ enviados: number }>(`${BASE}/push/prueba`, {});
+  }
+
+  /** Centro de avisos (API-018): los últimos y cuántos sin leer. */
+  avisos(limit = 50): Observable<Avisos> {
+    return this.http.get<Avisos>(`${BASE}/avisos?limit=${limit}`);
+  }
+
+  avisosLeidos(ids?: number[]): Observable<{ no_leidos: number }> {
+    return this.http.post<{ no_leidos: number }>(`${BASE}/avisos/leidos`, ids ? { ids } : {});
+  }
+
+  avisoPrefs(): Observable<AvisoPrefs> {
+    return this.http.get<AvisoPrefs>(`${BASE}/avisos/preferencias`);
+  }
+
+  setAvisoPrefs(cambios: Record<string, { activo?: boolean; umbral?: number }>): Observable<AvisoPrefs> {
+    return this.http.put<AvisoPrefs>(`${BASE}/avisos/preferencias`, cambios);
   }
 
   // Transacciones

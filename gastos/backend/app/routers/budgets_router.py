@@ -76,7 +76,12 @@ def push_unsubscribe(body: schemas.PushOffIn, session: Session = Depends(get_db)
 
 @router.post("/push/prueba")
 def push_test(session: Session = Depends(get_db)):
-    n = push.send_all(session, push.notification(
-        "Avisos activados", "Te avisaré al llegar al 80 % de un límite y al pasarte.", "/presupuestos",
-        tag="prueba"))
-    return {"enviados": n}
+    """Aviso de prueba: llega a los dispositivos y queda también en el centro de avisos."""
+    from datetime import datetime, timezone
+
+    from .. import avisos
+
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")
+    n = avisos.notify(session, "prueba", f"prueba:{stamp}", "Aviso de prueba",
+                      "Así te llegarán los avisos. También los ves en la campana de la app.", "/avisos", tag="prueba")
+    return {"enviados": n.pushed if n else 0}

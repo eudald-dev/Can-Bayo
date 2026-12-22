@@ -19,6 +19,7 @@ Formato: versión, fecha y cambios agrupados en Añadido / Cambiado / Descartado
 - 04-modelo-datos: campos nuevos de `accounts` y `transactions.amount_eur`; tablas `fx_rates` y `notifications`; `deleted_transactions` documentada (ya existía).
 - 03-arquitectura: BCE como fuente pública de cambios y segundo cron diario (tarde).
 - Implementado T-024: informe del mes (API-017) con curva, calendario con hoja del día, categorías frente a su media y barras apiladas en Mes a mes.
+- Implementado T-025 (falta la prueba en el móvil): centro de avisos, preferencias por tipo, revisiones en los cron de mañana y tarde (API-018 a API-020) y pantalla Avisos con campana.
 ### Cambiado
 - 06-ui-ux: el sistema de diseño descrito pasa a ser el v2 «Claro y calmado» que ya estaba en el código (Inter, azul para acciones, verde y rojo con significado). UI-003 y UI-006 con la curva del mes, el calendario y las barras apiladas.
 - RNF-003 concreta la pantalla de arranque en `index.html` y la medición con Playwright.

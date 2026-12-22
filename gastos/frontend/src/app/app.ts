@@ -23,6 +23,7 @@ import { PanelService } from './panel.service';
 import { IconComponent, IconName } from './icon';
 import { StoreService, timeAgo } from './store.service';
 import { ClassifyPromptComponent } from './classify-prompt';
+import { AvisosService } from './avisos.service';
 
 interface NavItem { path: string; label: string; icon: IconName; exact?: boolean; badge?: boolean; }
 
@@ -39,6 +40,10 @@ const PULL_MAX = 120;
       <header class="topbar" [class.scrolled]="scrolled()">
         <span class="title">{{ title() }}</span>
         <span class="hud">{{ syncText() }}</span>
+        <a class="icon-btn bell" routerLink="/avisos" [attr.aria-label]="avisos.noLeidos() ? 'Avisos, ' + avisos.noLeidos() + ' sin leer' : 'Avisos'">
+          <app-icon name="bell" [size]="20" />
+          @if (avisos.noLeidos() > 0) { <span class="dot">{{ avisos.noLeidos() > 9 ? '9+' : avisos.noLeidos() }}</span> }
+        </a>
         <button class="icon-btn" (click)="store.refreshAll()" [disabled]="store.refreshing()" aria-label="Actualizar">
           <app-icon name="refresh" [size]="20" [class.spinning]="store.refreshing()" />
         </button>
@@ -54,6 +59,7 @@ const PULL_MAX = 120;
               <app-icon [name]="n.icon" [size]="20" [stroke]="1.8" />
               <span>{{ n.label }}</span>
               @if (n.badge && store.pendingCount() > 0) { <span class="count">{{ store.pendingCount() }}</span> }
+              @if (n.path === '/avisos' && avisos.noLeidos() > 0) { <span class="count">{{ avisos.noLeidos() }}</span> }
             </a>
           }
         </nav>
@@ -114,6 +120,7 @@ const PULL_MAX = 120;
 export class App {
   auth = inject(AuthService);
   store = inject(StoreService);
+  avisos = inject(AvisosService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
 
@@ -147,6 +154,7 @@ export class App {
     { path: '/evolucion', label: 'Mes a mes', icon: 'calendar' },
     { path: '/casa', label: 'Casa', icon: 'home' },
     { path: '/presupuestos', label: 'Presupuestos', icon: 'target' },
+    { path: '/avisos', label: 'Avisos', icon: 'bell' },
     { path: '/conexion', label: 'Bancos', icon: 'bank' },
     { path: '/importar', label: 'Importar CSV', icon: 'upload' },
     { path: '/ajustes', label: 'Ajustes', icon: 'settings' },
@@ -167,6 +175,7 @@ export class App {
       if (!this.bare() && this.auth.hasAccess()) {
         this.store.refreshPending();
         this.store.loadCategories();
+        if (!url.startsWith('/avisos')) this.avisos.refresh();
       }
     });
 
@@ -184,6 +193,9 @@ export class App {
     // Lectura «Sync · hace 5 min» al día sin redibujar nada más.
     const clock = setInterval(() => this.now.set(Date.now()), 60_000);
     inject(DestroyRef).onDestroy(() => clearInterval(clock));
+
+    // Tras sincronizar (deslizar o ↻) puede haber avisos nuevos.
+    effect(() => { if (this.store.refreshTick()) this.avisos.refresh(); });
 
     this.watchUpdates();
     this.listen();

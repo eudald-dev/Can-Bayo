@@ -285,7 +285,7 @@ Ya implementadas; se documentan para trazabilidad. Detalle de diseño en `gastos
 
 **Propósito:** ver todos los avisos (aunque el push no llegara) y decidir cuáles recibir.
 
-**Contenido:** pestañas «Recibidos» y «Ajustes». Recibidos: lista con icono del tipo, título, texto y hora; los no leídos marcados (punto azul y texto); al abrir la pantalla se marcan leídos; tocar uno abre su pantalla. Ajustes: activar los avisos en este dispositivo (lo que hoy está en Presupuestos), un interruptor por tipo con su umbral (dinero bajo, gasto grande), «Enviar aviso de prueba» y ayuda para instalar la app en Android y iPhone.
+**Contenido:** pestañas «Recibidos» y «Ajustes». Recibidos: lista con icono del tipo, título, texto y hora; los no leídos marcados (punto azul y texto); al abrir la pantalla se marcan leídos; tocar uno abre su pantalla. Ajustes: activar los avisos en este dispositivo (lo que hoy está en Presupuestos), un interruptor por tipo con su umbral (dinero bajo, gasto grande), «Enviar aviso de prueba» (sin ningún móvil activado, queda en Recibidos) y ayuda para instalar la app en Android y iPhone. Se abre en Ajustes con `?tab=ajustes` (enlace desde Presupuestos).
 
 **Acciones:**
 | Acción | Resultado | Endpoint |

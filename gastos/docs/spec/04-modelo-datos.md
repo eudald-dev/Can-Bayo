@@ -176,7 +176,7 @@ Centro de avisos (RF-029, RN-013).
 - **Retención:** últimos 200.
 - **Usada por:** RF-029, RF-011, RF-012.
 
-Las preferencias de avisos viven en `settings` con la clave `avisos` (JSON: tipo → `{activo, umbral}`).
+Las preferencias de avisos viven en `settings` con la clave `avisos` (JSON: tipo → `{activo, umbral}`). Además, `avisos_ultimo_id` (último movimiento ya revisado para los avisos) y `avisos_saldo_bajo` (vacío si el dinero está por encima del umbral; si no, cuándo se avisó del cruce).
 
 ### Vigilancia de ciclos
 

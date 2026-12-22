@@ -154,7 +154,7 @@ Preferencias por tipo de aviso.
 - **Cubre:** RF-029, RF-003, RN-013
 - **Auth:** `Authorization: Bearer <CRON_SECRET>`
 
-Segundo cron diario de Vercel (17:00 UTC): sincroniza como `/api/cron/sync`, revisa dinero bajo y permisos que caducan y, los domingos, envía el resumen semanal. `/api/cron/sync` (mañana) también revisa dinero bajo, gastos grandes, movimientos nuevos y nómina.
+Segundo cron diario de Vercel (17:00 UTC): sincroniza como `/api/cron/sync` y los dos revisan lo mismo: lo que entró desde la última revisión (gasto grande, movimientos por clasificar y nómina; solo movimientos de la última semana), dinero bajo y permisos que caducan. La tarde de los domingos, además, el resumen semanal. `POST /api/push/prueba` guarda también su aviso en el centro (tipo `prueba`).
 
 **Response 200**
 ```json

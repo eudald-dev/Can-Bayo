@@ -208,6 +208,23 @@ class FxRate(Base):
     rate: Mapped[float] = mapped_column(Float)
 
 
+class Notification(Base):
+    """Centro de avisos (RF-029, RN-013): cada aviso, una vez por hecho (`dedupe_key`), haya
+    llegado o no a algún dispositivo. Se guardan los últimos 200."""
+
+    __tablename__ = "notifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String)
+    dedupe_key: Mapped[str] = mapped_column(String, unique=True)
+    title: Mapped[str] = mapped_column(String)
+    body: Mapped[str] = mapped_column(Text, default="")
+    url: Mapped[str] = mapped_column(String, default="/")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    pushed: Mapped[int] = mapped_column(default=0)
+
+
 class DeletedTransaction(Base):
     """Movimiento que has borrado: no vuelve a entrar al sincronizar ni al importar, y se
     puede restaurar (`data` guarda el movimiento tal cual estaba)."""

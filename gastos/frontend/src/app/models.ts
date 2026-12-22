@@ -283,3 +283,22 @@ export interface MesInforme {
   categorias: { category_id: number; nombre: string; color: string; emoji: string; total: number; media: number; diferencia: number }[];
   meses_normal: number;
 }
+
+/** Un aviso del centro de avisos (API-018). */
+export interface Aviso {
+  id: number;
+  kind: 'presupuesto' | 'saldo_bajo' | 'gasto_grande' | 'nuevos' | 'resumen_semanal' | 'nomina' | 'permiso' | 'prueba';
+  title: string;
+  body: string;
+  url: string;
+  created_at: string;
+  read_at: string | null;
+}
+
+export interface Avisos {
+  no_leidos: number;
+  avisos: Aviso[];
+}
+
+/** Preferencias de cada tipo de aviso (API-019). */
+export type AvisoPrefs = Record<string, { activo: boolean; umbral?: number }>;

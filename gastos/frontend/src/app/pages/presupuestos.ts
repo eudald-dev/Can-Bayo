@@ -8,7 +8,6 @@ import { BudgetMeterComponent } from '../budget-meter';
 import { EurPipe, eur } from '../eur.pipe';
 import { IconComponent } from '../icon';
 import { MoneyComponent } from '../money';
-import { PushService } from '../push.service';
 import { StoreService, monthName } from '../store.service';
 
 /** Límites mensuales por categoría (en euros o en % de los ingresos) y avisos al móvil u
@@ -34,37 +33,12 @@ import { StoreService, monthName } from '../store.service';
           </section>
         }
 
-        <h2>Avisos</h2>
-        <div class="card card-pad stack">
-          @switch (push.state()) {
-            @case ('no-disponible') {
-              <div class="alert">
-                <app-icon name="bell" [size]="20" />
-                <span class="grow">
-                  @switch (push.blocker()) {
-                    @case ('dev') { <b>Solo en la app compilada.</b> Arráncala con <code>python gastos/arrancar.py --movil</code> y ábrela en <code>http://localhost:8000</code>. }
-                    @case ('https') { <b>Hace falta una conexión segura.</b> En este ordenador abre <code>http://localhost:8000</code>; en el móvil, la app tiene que ir por HTTPS (p. ej. con Tailscale). }
-                    @default { <b>Este navegador no admite avisos.</b> En iPhone, añade la app a la pantalla de inicio (Compartir → Añadir a pantalla de inicio) y ábrela desde ahí. }
-                  }
-                  Mientras, los límites se ven aquí y en el Resumen.
-                </span>
-              </div>
-            }
-            @case ('cargando') { <div class="skeleton" style="height:52px"></div> }
-            @default {
-              <label class="switch">
-                <span>Avisos en este dispositivo<small class="muted">Al 80 % de un límite y al pasarte. Van cifrados: nadie más los lee.</small></span>
-                <input type="checkbox" switch class="toggle" [checked]="push.state() === 'activo'" [disabled]="busy()"
-                       (change)="togglePush($any($event.target).checked)" />
-              </label>
-              @if (push.state() === 'bloqueado') {
-                <p class="alert warn"><app-icon name="alert" [size]="20" /><span>Las notificaciones están bloqueadas para esta web. Permítelas en los ajustes del navegador y vuelve aquí.</span></p>
-              }
-              @if (push.state() === 'activo') {
-                <button type="button" class="btn btn-sm" (click)="test()" [disabled]="busy()"><app-icon name="bell" [size]="18" /> Enviar un aviso de prueba</button>
-              }
-            }
-          }
+        <div class="list">
+          <a class="item" routerLink="/avisos" [queryParams]="{ tab: 'ajustes' }">
+            <span class="avatar ic"><app-icon name="bell" [size]="20" /></span>
+            <div class="item-main"><div class="item-title">Avisos de los límites</div><div class="item-sub">Al 80 % y al pasarte. Se activan en Avisos → Ajustes</div></div>
+            <app-icon name="chevron" [size]="18" />
+          </a>
         </div>
 
         <h2>Base para los %</h2>
@@ -140,6 +114,7 @@ import { StoreService, monthName } from '../store.service';
     </div>
   `,
   styles: [`
+    .avatar.ic { background:var(--accent-soft); color:var(--accent-text); }
     .more-cats { margin-top:2px; }
     .more-cats summary { list-style:none; display:flex; align-items:center; gap:6px; padding:8px 6px; cursor:pointer;
                          font-size:14px; font-weight:600; color:var(--accent-text); }
@@ -167,9 +142,7 @@ export class PresupuestosPage {
   private api = inject(ApiService);
   private store = inject(StoreService);
   private route = inject(ActivatedRoute);
-  push = inject(PushService);
   b = signal<Budgets | null>(this.store.cached<Budgets>('budgets') ?? null);
-  busy = signal(false);
   error = signal(false);
   focus = signal<number | null>(Number(this.route.snapshot.queryParamMap.get('cat')) || null);
   eur = eur;
@@ -248,30 +221,6 @@ export class PresupuestosPage {
       next: (b) => this.saved(b, v ? 'Base fijada' : 'Base automática'),
       error: () => this.store.toast('No se pudo guardar'),
     });
-  }
-
-  async togglePush(on: boolean) {
-    this.busy.set(true);
-    try {
-      if (on) { await this.push.enable(); this.store.toast('Avisos activados'); }
-      else { await this.push.disable(); this.store.toast('Avisos desactivados'); }
-    } catch {
-      this.store.toast(Notification.permission === 'denied' ? 'Notificaciones bloqueadas en el navegador' : 'No se pudieron activar los avisos');
-    } finally {
-      this.busy.set(false);
-    }
-  }
-
-  async test() {
-    this.busy.set(true);
-    try {
-      const r = await this.push.test();
-      this.store.toast(r.enviados ? 'Aviso enviado' : 'No se pudo enviar: vuelve a activar los avisos');
-    } catch {
-      this.store.toast('No se pudo enviar el aviso');
-    } finally {
-      this.busy.set(false);
-    }
   }
 
   /** «1.234,5» o «1234.5» → 1234.5 */

@@ -423,18 +423,20 @@ Hecho el 2026-12-22: `stats.month_report` (una consulta para los 6 meses anterio
 
 ### T-025 · Avisos útiles en el móvil
 - **Fase:** F4
-- **Estado:** pendiente
+- **Estado:** en curso
 - **Cubre:** RF-029, RF-012, RN-013, HU-020, UI-017, API-018, API-019, API-020
 - **Depende de:** T-022
 
 Tipos de aviso nuevos con preferencias, centro de avisos con campana en la cabecera, segundo cron diario (tarde) y avisos de presupuesto guardados también en el centro. Los ajustes de avisos pasan de Presupuestos a la pantalla Avisos.
 
-**Archivos / áreas:** `backend/app/avisos.py` (nuevo), `routers/avisos_router.py` (nuevo), `routers/cron_router.py` (`/tarde`), `budgets.py`, `push.py`, `sync.py`, `gastos/vercel.json`, `frontend/src/app/pages/avisos.ts` (nuevo), `avisos.service.ts` (nuevo), `app.ts`, `pages/presupuestos.ts`.
+**Archivos / áreas:** `backend/app/avisos.py` (nuevo), `routers/avisos_router.py` (nuevo), `routers/cron_router.py` (`/tarde`), `budgets.py`, `routers/budgets_router.py` (prueba), `dinero.py` (`totals`), `database.py`, `gastos/vercel.json`, `frontend/src/app/pages/avisos.ts` (nuevo), `avisos.service.ts` (nuevo), `app.ts`, `pages/presupuestos.ts`.
+
+Código hecho el 2026-12-22: centro de avisos (`notifications`, único por hecho, últimos 200), preferencias, revisiones en los dos cron (lo nuevo se repasa desde una marca, así que también cuenta lo que trae una sincronización manual), avisos de límites en el centro, campana con no leídos en la cabecera (y «Avisos» en la barra lateral) y pantalla Avisos con Recibidos y Ajustes. Falta probar el aviso de prueba en el móvil de Eu tras desplegar.
 
 **Criterios de hecho**
-- [ ] Tests: cada tipo se envía una sola vez por hecho, respeta las preferencias y queda en el centro aunque no haya dispositivos
-- [ ] Test: `/api/cron/tarde` exige el secreto
-- [ ] Campana con no leídos y pantalla Avisos comprobadas a 390 px
+- [x] Tests: cada tipo se envía una sola vez por hecho, respeta las preferencias y queda en el centro aunque no haya dispositivos
+- [x] Test: `/api/cron/tarde` exige el secreto
+- [x] Campana con no leídos y pantalla Avisos comprobadas a 390 px
 - [ ] Aviso de prueba recibido en el móvil tras desplegar
 
 ### T-026 · Arranque con animación

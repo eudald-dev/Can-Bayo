@@ -146,9 +146,11 @@ def check_and_notify(session: Session, today: date | None = None) -> list[dict]:
     Si de golpe se cruzan los dos (80 y 100), sale un solo aviso: el de pasarse.
     Devuelve los mensajes enviados (o que se habrían enviado sin dispositivos).
     """
+    from . import avisos  # aquí: avisos usa a su vez cosas de este módulo
+
     st = status(session, today=today)
     done = {(a.category_id, a.level) for a in session.query(db.BudgetAlert).filter_by(mes=st["mes"])}
-    messages = []
+    pending = []
     for item in st["items"]:
         if not item["limite"]:
             continue
@@ -157,10 +159,16 @@ def check_and_notify(session: Session, today: date | None = None) -> list[dict]:
             continue
         for lv in new:
             session.add(db.BudgetAlert(category_id=item["category_id"], mes=st["mes"], level=lv))
-        messages.append(_message(item, max(new), st))
+        pending.append((item["category_id"], max(new), _message(item, max(new), st)))
     session.commit()
-    for m in messages:
-        push.send_all(session, m)
+    # Al centro de avisos y a los dispositivos (RF-029), si el tipo está activado.
+    messages = []
+    for cid, lv, m in pending:
+        n = m["notification"]
+        url = n["data"]["onActionClick"]["default"]["url"]
+        if avisos.notify(session, "presupuesto", f"presupuesto:{cid}:{st['mes']}:{lv}", n["title"], n["body"], url,
+                         tag=n["tag"]):
+            messages.append(m)
     return messages
 
 

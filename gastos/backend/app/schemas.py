@@ -310,3 +310,29 @@ class CuentaPatch(BaseModel):
     incluida: bool | None = None
     saldo_referencia: float | None = Field(default=None, ge=-10_000_000, le=10_000_000)
     fecha_referencia: date | None = None
+
+
+class AvisoOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    kind: str
+    title: str
+    body: str
+    url: str
+    created_at: datetime
+    read_at: datetime | None = None
+
+
+class AvisosOut(BaseModel):
+    no_leidos: int
+    avisos: list[AvisoOut]
+
+
+class LeidosIn(BaseModel):
+    ids: list[int] | None = None  # vacío = todos
+
+
+class AvisoPref(BaseModel):
+    activo: bool | None = None
+    umbral: float | None = None

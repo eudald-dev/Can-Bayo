@@ -22,6 +22,7 @@ from .routers import (
     cron_router,
     dashboard,
     dinero_router,
+    avisos_router,
     enable_router,
     import_router,
     transactions,
@@ -89,6 +90,7 @@ app.include_router(transactions.router)
 app.include_router(categories.router)
 app.include_router(dashboard.router)
 app.include_router(dinero_router.router)
+app.include_router(avisos_router.router)
 app.include_router(budgets_router.router)
 app.include_router(cron_router.router)
 app.include_router(import_router.router)
