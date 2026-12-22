@@ -404,7 +404,7 @@ Hecho el 2026-12-22: la auditoría (copia local de producción, solo recuentos) 
 
 ### T-024 · Informe visual del mes
 - **Fase:** F4
-- **Estado:** pendiente
+- **Estado:** hecha
 - **Cubre:** RF-028, HU-019, UI-003, UI-006, API-017
 - **Depende de:** T-023
 
@@ -412,12 +412,14 @@ Endpoint del informe del mes y, en el frontend, curva del mes, calendario con ho
 
 **Archivos / áreas:** `backend/app/routers/dashboard.py` (`/mes`), `stats.py`, `frontend/src/app/line-chart.ts`, `calendar-heatmap.ts`, `stacked-bars.ts`, `day-sheet.ts` (nuevos), `pages/dashboard.ts`, `pages/evolucion.ts`.
 
+Hecho el 2026-12-22: `stats.month_report` (una consulta para los 6 meses anteriores; curvas de gasto e ingreso con `cumulative_flows`), `GET /api/dashboard/mes`, curva del mes en la tarjeta del gasto (sustituye a la barra de ritmo; la previsión sigue la forma de un mes normal desde hoy), calendario «Día a día» con hoja del día, «+X € sobre tu media» en cada categoría y barras apiladas al frente de Mes a mes (12 meses por defecto). El informe del mes, Mi dinero y los límites se guardan en la caché persistente para pintar al instante. Revisado contra los antipatrones de `dataviz`: un eje, colores por categoría (no por puesto), 6 + «Resto», 2 px entre trozos, leyenda con 2 series o más y cifras también en la tabla.
+
 **Criterios de hecho**
-- [ ] Test de API-017: días, acumulados (mes, anterior y normal) y categorías frente a su media
-- [ ] `/dashboard/mes` añadido al test de coherencia (RNF-012)
-- [ ] Curva, calendario con hoja del día y categorías frente a su media en el Resumen; barras apiladas en Mes a mes
-- [ ] Gráficos revisados contra los antipatrones de la guía `dataviz` y comprobados con capturas a 390 px en claro y oscuro
-- [ ] Build sin superar los presupuestos de tamaño
+- [x] Test de API-017: días, acumulados (mes, anterior y normal) y categorías frente a su media
+- [x] `/dashboard/mes` añadido al test de coherencia (RNF-012)
+- [x] Curva, calendario con hoja del día y categorías frente a su media en el Resumen; barras apiladas en Mes a mes
+- [x] Gráficos revisados contra los antipatrones de la guía `dataviz` y comprobados con capturas a 390 px en claro y oscuro
+- [x] Build sin superar los presupuestos de tamaño
 
 ### T-025 · Avisos útiles en el móvil
 - **Fase:** F4

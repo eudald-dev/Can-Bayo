@@ -11,6 +11,7 @@ import {
   CuentaPatch,
   Dashboard,
   Dinero,
+  MesInforme,
   Institution,
   Matrix,
   Similar,
@@ -56,6 +57,11 @@ export class ApiService {
 
   mensual(meses = 6): Observable<MonthTotal[]> {
     return this.http.get<MonthTotal[]>(`${BASE}/dashboard/mensual?meses=${meses}`);
+  }
+
+  /** Informe del mes (API-017): días, curvas acumuladas y categorías frente a su media. */
+  mes(mes?: string): Observable<MesInforme> {
+    return this.http.get<MesInforme>(`${BASE}/dashboard/mes${mes ? '?mes=' + mes : ''}`);
   }
 
   /** Mes a mes: entradas, salidas y neto de cada categoría en los últimos `meses`. */

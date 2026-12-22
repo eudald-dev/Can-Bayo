@@ -95,6 +95,8 @@ Cambia el alias, si la cuenta cuenta en el total y su saldo de referencia.
 
 Informe de un mes (`?mes=YYYY-MM`, por defecto el actual): gasto e ingreso de cada día, curva acumulada del mes, del mes anterior y de un mes normal (media de los 6 meses completos anteriores con datos), y categorías frente a su media.
 
+Se cuenta igual que el Resumen (RNF-012): el gasto de un día es lo que sube la curva ese día (una devolución puede dejarlo en negativo) y la suma de los días es el total del mes. `hoy` y la curva hasta hoy solo en el mes en curso (`hoy: null` en meses pasados); `dias` trae siempre el mes entero. En el mes en curso, la media de cada categoría es la de esos meses hasta el mismo día. `acumulado_normal` va vacío y `meses_normal` a 0 si no hay meses anteriores con gasto.
+
 **Response 200**
 ```json
 {"mes": "2026-12", "dias_mes": 31, "hoy": 22,
@@ -102,7 +104,7 @@ Informe de un mes (`?mes=YYYY-MM`, por defecto el actual): gasto e ingreso de ca
  "acumulado": [12.5, 40.1],
  "acumulado_anterior": [8.0, 30.2],
  "acumulado_normal": [10.3, 35.0],
- "categorias": [{"category_id": 2, "nombre": "Restaurantes y bares", "color": "#FF7043",
+ "categorias": [{"category_id": 2, "nombre": "Restaurantes y bares", "color": "#FF7043", "emoji": "",
                  "total": 210.0, "media": 160.0, "diferencia": 50.0}],
  "meses_normal": 6}
 ```

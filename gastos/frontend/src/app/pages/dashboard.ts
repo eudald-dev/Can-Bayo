@@ -1,9 +1,12 @@
 import { CatIconComponent } from '../cat-icon';
 import { merchantName, initial } from '../merchant';
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../api.service';
-import { Budgets, Consent, Dashboard, DashboardCategory, Dinero, MonthTotal, Transaction } from '../models';
+import { Budgets, Consent, Dashboard, DashboardCategory, Dinero, MesInforme, MonthTotal, Transaction } from '../models';
+import { CalendarHeatmapComponent } from '../calendar-heatmap';
+import { DaySheetComponent } from '../day-sheet';
+import { LineChartComponent, LineSeries } from '../line-chart';
 import { BudgetMeterComponent } from '../budget-meter';
 import { EurPipe, eur } from '../eur.pipe';
 import { IconComponent } from '../icon';
@@ -16,7 +19,8 @@ import { StoreService, dayLabel, isoDate, longDate, monogram, monthName, timeAgo
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CatIconComponent, DonutChartComponent, RouterLink, EurPipe, BudgetMeterComponent, IconComponent, MoneyComponent, MonthChartComponent],
+  imports: [CatIconComponent, DonutChartComponent, RouterLink, EurPipe, BudgetMeterComponent, IconComponent, MoneyComponent, MonthChartComponent,
+            LineChartComponent, CalendarHeatmapComponent, DaySheetComponent],
   template: `
     <div class="page">
       <header class="page-head">
@@ -61,29 +65,23 @@ import { StoreService, dayLabel, isoDate, longDate, monogram, monthName, timeAgo
               <p class="hero-k">Gastado · <span class="cap">{{ periodLabel() }}</span></p>
               <app-money class="hero-n" [value]="d.total_gastos" [animate]="true" />
               @if (pace(); as p) {
-                @if (p.diff !== null) {
-                  <p class="delta" [class.up]="p.diff > 3" [class.down]="p.diff < -3">
-                    @if (p.diff > 3) { <span aria-hidden="true">▲</span> {{ p.diff }} % más que un mes normal a día {{ p.day }} }
-                    @else if (p.diff < -3) { <span aria-hidden="true">▼</span> {{ -p.diff }} % menos que un mes normal a día {{ p.day }} }
-                    @else { En línea con un mes normal }
-                  </p>
-                }
-                <div class="pace" aria-hidden="true">
-                  <span class="proj" [style.--v]="p.projPos"></span>
-                  <span class="fill" [style.--v]="p.fill"></span>
-                  @if (p.avg) { <span class="tick" [style.left.%]="p.avgPos * 100"></span> }
-                </div>
-                <div class="pace-legend">
-                  <span><i class="k fill"></i>Hoy, día {{ p.day }} de {{ p.days }}</span>
-                  <span><i class="k proj"></i>Previsión {{ p.proj | eur:'int' }}</span>
-                  @if (p.avg) { <span><i class="k tick"></i>Media {{ p.avg | eur:'int' }}</span> }
-                </div>
+                <p class="delta" [class.up]="p.diff > 3" [class.down]="p.diff < -3">
+                  @if (p.diff > 3) { <span aria-hidden="true">▲</span> {{ p.diff }} % más que un mes normal a día {{ p.day }} }
+                  @else if (p.diff < -3) { <span aria-hidden="true">▼</span> {{ -p.diff }} % menos que un mes normal a día {{ p.day }} }
+                  @else { En línea con un mes normal a día {{ p.day }} }
+                </p>
               } @else if (prevDiff(); as pd) {
                 <p class="delta" [class.up]="pd.pct > 3" [class.down]="pd.pct < -3">
                   @if (pd.pct > 3) { <span aria-hidden="true">▲</span> }
                   @else if (pd.pct < -3) { <span aria-hidden="true">▼</span> }
                   {{ pd.diff | eur:'sign-int' }} ({{ pd.pct > 0 ? '+' : pd.pct < 0 ? '−' : '' }}{{ pd.pct < 0 ? -pd.pct : pd.pct }} %) frente al {{ prevName() }}
                 </p>
+              }
+
+              @if (curva(); as cv) {
+                <app-line-chart class="curve" [series]="cv.series" [labels]="cv.labels" [ticks]="cv.ticks" [marker]="cv.marker"
+                                [height]="140" [aria]="cv.aria" />
+                @if (cv.fin !== null) { <p class="fore">Si sigues como un mes normal, acabarás el mes en <b>{{ cv.fin | eur:'int' }}</b>.</p> }
               }
 
               <dl class="stats">
@@ -129,15 +127,27 @@ import { StoreService, dayLabel, isoDate, longDate, monogram, monthName, timeAgo
                       <div class="bar"><span [style.--v]="c.total / maxTotal()" [style.--c]="c.color"></span></div>
                       <div class="item-sub">
                         {{ share(c.total) }} % · {{ c.count }} mov.
-                        @if (catDelta(c); as cd) { · <span [class.neg]="cd > 0" [class.pos]="cd < 0">{{ cd | eur:'sign-int' }}</span> vs {{ prevName() }} }
+                        @if (vsMedia(c); as vm) { · <span [class.neg]="vm > 0" [class.pos]="vm < 0">{{ vm | eur:'sign-int' }} {{ vm > 0 ? 'sobre' : 'bajo' }} tu media</span> }
+                        @else if (catDelta(c); as cd) { · <span [class.neg]="cd > 0" [class.pos]="cd < 0">{{ cd | eur:'sign-int' }}</span> vs {{ prevName() }} }
                         {{ mixed(c) }}
                       </div>
                     </div>
                   </a>
                 }
               </div>
+              @if (mediaNote(); as mn) { <p class="hud foot">{{ mn }}</p> }
             }
           </section>
+
+          <!-- Calendario del mes (RF-028): tocar un día abre sus movimientos -->
+          @if (informe(); as inf) {
+            <section>
+              <h2>Día a día <span class="note">Toca un día</span></h2>
+              <div class="card card-pad">
+                <app-calendar-heatmap [mes]="inf.mes" [dias]="inf.dias" [hoy]="inf.hoy" [selected]="diaSel()" (pick)="openDay($event)" />
+              </div>
+            </section>
+          }
 
           @if (data()?.comercios?.length) {
             <section>
@@ -259,6 +269,7 @@ import { StoreService, dayLabel, isoDate, longDate, monogram, monthName, timeAgo
         </div>
       </div>
       }
+      <app-day-sheet #daySheet (closed)="diaSel.set(null)" />
     </div>
   `,
   styles: [`
@@ -283,21 +294,12 @@ import { StoreService, dayLabel, isoDate, longDate, monogram, monthName, timeAgo
     .delta.up { color:var(--neg); }
     .delta.down { color:var(--pos); }
     .delta span { font-size:10px; vertical-align:1px; margin-right:2px; }
-    .pace { position:relative; height:8px; margin-top:6px; border-radius:4px; background:var(--surface-2); }
-    .pace > span { position:absolute; inset:0; border-radius:4px; transform-origin:left; transform:scaleX(var(--v,0)); transition:transform var(--dur-reveal) var(--ease-out); }
-    .pace .proj { background:color-mix(in srgb, var(--accent) 22%, transparent); }
-    .pace .fill { background:var(--accent); }
-    .pace .tick { inset:-4px auto -4px 0; width:2px; border-radius:1px; transform:translateX(-1px); background:var(--text); }
-    .pace-legend { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12.5px; color:var(--muted); }
-    .pace-legend .k { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:6px; vertical-align:0; }
-    .k.fill { background:var(--accent); } .k.proj { background:color-mix(in srgb, var(--accent) 30%, transparent); }
-    .k.tick { width:2px; height:10px; background:var(--text); vertical-align:-1px; }
+    .curve { margin-top:4px; }
+    .fore { font-size:13px; color:var(--muted); } .fore b { color:var(--text); font-weight:650; }
     .stats { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:8px 0 0; padding-top:14px; border-top:1px solid var(--line); }
     .stats div { min-width:0; }
     .stats dt { font-size:13px; color:var(--muted); font-weight:500; }
     .stats dd { margin:2px 0 0; font-size:clamp(18px, 5.2vw, 22px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .mix { display:flex; height:10px; gap:2px; border-radius:5px; overflow:hidden; margin:-2px 0 2px; }
-    .mix span { min-width:4px; }
     .pend { display:flex; align-items:center; gap:14px; padding:14px 14px 14px 16px; }
     .pend-n { width:40px; height:40px; border-radius:50%; display:grid; place-items:center; flex-shrink:0;
               background:var(--warn-soft); color:var(--warn); font-weight:700; font-variant-numeric:tabular-nums; }
@@ -375,22 +377,76 @@ export class DashboardPage {
     return full.length ? full.reduce((s, m) => s + m.gastos, 0) / full.length : 0;
   });
 
-  /** Ritmo del mes en curso: lo gastado, la previsión a fin de mes y la comparación con lo que
-   *  sueles llevar gastado a estas alturas (media × día / días del mes). */
+  /** Informe del mes que ves (API-017): curva, calendario y categorías frente a su media. */
+  informe = signal<MesInforme | null>(this.store.cached<MesInforme>(`mes:${this.currentMonth}`) ?? null);
+  diaSel = signal<number | null>(null);
+  private daySheet = viewChild<DaySheetComponent>('daySheet');
+
+  /** Ritmo del mes en curso frente a un mes normal a día de hoy (las dos curvas del informe). */
   pace = computed(() => {
-    const d = this.data();
-    if (this.period() !== 'mes' || !d) return null;
-    const now = new Date();
-    const day = now.getDate();
-    const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-    const avg = this.avg();
-    const spent = d.total_gastos;
-    const proj = (spent / day) * days;
-    const expected = (avg * day) / days;
-    const scale = Math.max(proj, avg, 1) * 1.06;
-    const diff = expected > 0 ? Math.round(((spent - expected) / expected) * 100) : null;
-    return { day, days, avg, proj, diff, fill: spent / scale, projPos: proj / scale, avgPos: avg / scale };
+    const inf = this.informe();
+    if (!this.isCurrentMonth() || !inf?.hoy || inf.mes !== this.month()) return null;
+    const h = inf.acumulado.length - 1;
+    const normal = inf.acumulado_normal[h];
+    if (h < 0 || !normal) return null;
+    return { day: inf.hoy, diff: Math.round(((inf.acumulado[h] - normal) / normal) * 100) };
   });
+
+  /** Curva del mes (UI-003): este mes, su previsión discontinua, un mes normal y el anterior. */
+  curva = computed(() => {
+    const inf = this.informe();
+    if (!inf || this.view() !== 'mes' || inf.mes !== this.month() || !inf.acumulado.length) return null;
+    const n = inf.dias_mes;
+    const pad = (v: number[]) => Array.from({ length: n }, (_, i) => v[i] ?? null);
+    const series: LineSeries[] = [{ name: inf.hoy ? 'Este mes' : 'Gastado', values: pad(inf.acumulado), color: 'var(--accent)', width: 2.5 }];
+    let fin: number | null = null;
+    if (inf.hoy) {
+      const h = inf.acumulado.length - 1, base = inf.acumulado[h], normal = inf.acumulado_normal;
+      // Lo que queda, como lo que suele gastarse desde hoy hasta fin de mes (o al ritmo de este mes).
+      const proj = Array.from({ length: n }, (_, i) => i < h ? null
+        : Math.round((normal.length ? base + Math.max(0, normal[i] - normal[h]) : (base / (h + 1)) * (i + 1)) * 100) / 100);
+      if (h < n - 1) { series.push({ name: 'Previsión', values: proj, color: 'var(--accent)', dashed: true }); fin = proj[n - 1]; }
+    }
+    if (inf.acumulado_normal.length) series.push({ name: 'Mes normal', values: pad(inf.acumulado_normal), color: 'var(--faint)', width: 2 });
+    if (inf.acumulado_anterior.some((v) => v > 0)) {
+      series.push({ name: inf.hoy ? 'Mes pasado' : 'Mes anterior', values: pad(inf.acumulado_anterior), color: 'var(--muted)', width: 1.25 });
+    }
+    const mon = monthName(inf.mes, false);
+    const total = inf.acumulado[inf.acumulado.length - 1];
+    const normalFin = inf.acumulado_normal[n - 1];
+    return {
+      series, fin,
+      labels: Array.from({ length: n }, (_, i) => `${i + 1} ${mon}`),
+      ticks: [0, 9, 19, n - 1].map((i) => ({ i, label: String(i + 1) })),
+      marker: inf.hoy ? inf.hoy - 1 : null,
+      aria: `Gasto acumulado de ${monthName(inf.mes)}: ${eur(total, 'int')}` + (normalFin ? `; un mes normal acaba en ${eur(normalFin, 'int')}` : ''),
+    };
+  });
+
+  /** «+34 € sobre tu media» de cada categoría, solo en la vista de un mes con historial. */
+  private medias = computed(() => {
+    const inf = this.informe();
+    if (!inf || this.view() !== 'mes' || inf.mes !== this.month() || !inf.meses_normal) return null;
+    return new Map(inf.categorias.map((c) => [c.category_id, c.diferencia]));
+  });
+  vsMedia(c: DashboardCategory): number | null {
+    const d = c.category_id == null ? undefined : this.medias()?.get(c.category_id);
+    return d !== undefined && Math.abs(d) >= 1 ? d : null;
+  }
+  mediaNote = computed(() => {
+    const inf = this.informe();
+    if (!this.medias() || !inf) return null;
+    const n = inf.meses_normal;
+    return `Tu media: ${n === 1 ? 'el mes anterior' : `los ${n} meses anteriores`}${inf.hoy ? ` hasta el día ${inf.hoy}` : ''}.`;
+  });
+
+  openDay(dia: number) {
+    const inf = this.informe();
+    const d = inf?.dias[dia - 1];
+    if (!inf || !d) return;
+    this.diaSel.set(dia);
+    this.daySheet()?.open(`${inf.mes}-${this.pad(dia)}`, d);
+  }
 
   constructor() {
     // Lo último conocido (también de la sesión anterior) se pinta al instante.
@@ -424,7 +480,11 @@ export class DashboardPage {
   setView(v: 'mes' | 'año') { this.dir.set(0); this.view.set(v); this.load(); }
 
   /** Deslizar la tarjeta principal: a la derecha, mes anterior; a la izquierda, el siguiente. */
-  swipeStart(e: TouchEvent) { const t = e.touches[0]; this.touch = { x: t.clientX, y: t.clientY }; }
+  swipeStart(e: TouchEvent) {
+    // Recorrer la curva con el dedo la lee; no cambia de mes.
+    if ((e.target as HTMLElement).closest('app-line-chart')) { this.touch = null; return; }
+    const t = e.touches[0]; this.touch = { x: t.clientX, y: t.clientY };
+  }
   swipeEnd(e: TouchEvent) {
     const s = this.touch; this.touch = null;
     const t = e.changedTouches[0];
@@ -500,6 +560,17 @@ export class DashboardPage {
     this.api.dashboard(desde, hasta).subscribe((d) => {
       if (key === this.shownKey) this.data.set(this.store.remember(key, d));
     });
+    if (this.view() === 'mes') {
+      const mes = this.month(), mk = `mes:${mes}`;
+      const ci = this.store.cached<MesInforme>(mk);
+      if (ci || this.informe()?.mes !== mes) this.informe.set(ci ?? null);
+      this.api.mes(mes).subscribe({
+        next: (r) => { if (this.view() === 'mes' && this.month() === mes) this.informe.set(this.store.remember(mk, r)); },
+        error: () => {},
+      });
+    } else {
+      this.informe.set(null);
+    }
     this.api.transactions({ limit: '5' }).subscribe((t) => this.recent.set(this.store.remember('recent', t)));
     this.api.dinero().subscribe({ next: (dn) => this.dinero.set(this.store.remember('dinero', dn)), error: () => {} });
     this.api.mensual(6).subscribe((m) => this.months.set(this.store.remember('mensual', m)));

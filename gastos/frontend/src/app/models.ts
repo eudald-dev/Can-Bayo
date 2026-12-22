@@ -262,3 +262,24 @@ export interface CuentaPatch {
   saldo_referencia?: number | null;
   fecha_referencia?: string;
 }
+
+/** Un día del informe del mes: lo que sube la curva ese día (una devolución puede dejarlo en negativo). */
+export interface MesDia {
+  dia: number;
+  gasto: number;
+  ingreso: number;
+  movimientos: number;
+}
+
+/** Informe visual del mes (API-017). */
+export interface MesInforme {
+  mes: string; // "YYYY-MM"
+  dias_mes: number;
+  hoy: number | null; // solo en el mes en curso
+  dias: MesDia[];
+  acumulado: number[]; // en el mes en curso, hasta hoy
+  acumulado_anterior: number[];
+  acumulado_normal: number[]; // vacío sin meses anteriores con gasto
+  categorias: { category_id: number; nombre: string; color: string; emoji: string; total: number; media: number; diferencia: number }[];
+  meses_normal: number;
+}

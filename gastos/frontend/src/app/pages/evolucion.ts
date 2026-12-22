@@ -5,6 +5,7 @@ import { ApiService } from '../api.service';
 import { Matrix, MatrixRow, MonthFlow } from '../models';
 import { EurPipe, eur } from '../eur.pipe';
 import { FlowChartComponent } from '../flow-chart';
+import { StackedBarsComponent } from '../stacked-bars';
 import { IconComponent } from '../icon';
 import { StoreService, monthName } from '../store.service';
 
@@ -16,7 +17,7 @@ type View = 'grafico' | 'tabla';
 @Component({
   selector: 'app-evolucion',
   standalone: true,
-  imports: [CatIconComponent, RouterLink, EurPipe, FlowChartComponent, IconComponent],
+  imports: [CatIconComponent, RouterLink, EurPipe, FlowChartComponent, IconComponent, StackedBarsComponent],
   template: `
     <div class="page">
       <header class="page-head">
@@ -37,9 +38,17 @@ type View = 'grafico' | 'tabla';
       </div>
 
       @if (m(); as m) {
+        <section>
+          <h2>En qué se va cada mes <span class="note">Toca un mes para leerlo</span></h2>
+          <div class="card card-pad">
+            <app-stacked-bars [data]="m" [selected]="sel()" (select)="toggle($event)" />
+          </div>
+        </section>
+
+        <h2>Entradas y salidas</h2>
         <section class="card card-pad">
           <app-flow-chart [data]="balance()" inLabel="Ingresos" outLabel="Gastos" netLabel="Balance" [netAlways]="true"
-                          [selected]="sel()" (selectMonth)="sel.set($event === sel() ? null : $event)" />
+                          [selected]="sel()" (selectMonth)="toggle($event)" />
         </section>
 
         @if (view() === 'grafico') {
@@ -140,7 +149,7 @@ export class EvolucionPage {
   private api = inject(ApiService);
   private store = inject(StoreService);
   view = signal<View>(this.store.cached<View>('mm:view') ?? 'grafico');
-  meses = signal(this.store.cached<number>('mm:n') ?? 6);
+  meses = signal(this.store.cached<number>('mm:n') ?? 12);
   m = signal<Matrix | null>(null);
   sel = signal<string | null>(null);
   error = signal(false);
@@ -180,6 +189,7 @@ export class EvolucionPage {
     });
   }
 
+  toggle(mes: string) { this.sel.set(mes === this.sel() ? null : mes); }
   setView(v: View) { this.view.set(this.store.remember('mm:view', v)); }
   setMeses(n: number) {
     this.meses.set(this.store.remember('mm:n', n));

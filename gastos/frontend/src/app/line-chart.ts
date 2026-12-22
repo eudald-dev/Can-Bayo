@@ -141,7 +141,9 @@ export class LineChartComponent {
   readout = computed(() => {
     const i = this.active();
     if (i === null) return [];
-    return this.series().filter((s) => s.values[i] != null)
+    // La proyección continúa la serie de su color: donde las dos tienen valor, se lee solo la serie.
+    const solid = (c: string) => this.series().some((o) => !o.dashed && o.color === c && o.values[i] != null);
+    return this.series().filter((s) => s.values[i] != null && !(s.dashed && solid(s.color)))
       .map((s) => ({ name: s.name, color: s.color, dashed: !!s.dashed, value: s.values[i] as number }));
   });
   dots = computed(() => {
@@ -174,6 +176,6 @@ export class LineChartComponent {
     if (i !== this.hover()) this.hover.set(i); // solo cuando cambia de punto: nada por fotograma
   }
 
-  /** Sin céntimos salvo en cifras pequeñas (4,77 € no debe leerse «5 €»). */
-  money(v: number) { return eur(v, this.cents() || Math.abs(v) < 100 ? '' : 'int'); }
+  /** Sin céntimos salvo en cifras pequeñas con decimales (4,77 € no debe leerse «5 €»; 0 es «0 €»). */
+  money(v: number) { return eur(v, this.cents() || (Math.abs(v) < 100 && !Number.isInteger(v)) ? '' : 'int'); }
 }

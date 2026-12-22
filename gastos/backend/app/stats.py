@@ -86,13 +86,14 @@ def transactions(session: Session, desde: date | None = None, hasta: date | None
     return q.all()
 
 
-def cumulative_spend(txns, start: date, days: int) -> list[float]:
-    """Gasto acumulado al final de cada día de un tramo (`start` y `days` días), contado igual
-    que `split`: neto por categoría (una devolución resta de su categoría), sin traspasos, en
-    euros, y lo pendiente por su signo. El último valor coincide con el total de gastos de
-    `split` para esos movimientos (RNF-012)."""
+def cumulative_flows(txns, start: date, days: int) -> tuple[list[float], list[float]]:
+    """(gasto, ingreso) acumulados al final de cada día de un tramo (`start` y `days` días),
+    contados igual que `split`: neto por categoría (una devolución resta de su categoría), sin
+    traspasos, en euros, y lo pendiente por su signo. Los últimos valores coinciden con los
+    totales de gastos e ingresos de `split` para esos movimientos (RNF-012)."""
     by_day: dict[int, list[tuple[int, float]]] = defaultdict(list)
     pend_out = [0.0] * days
+    pend_in = [0.0] * days
     for t in txns:
         amount = eur_of(t)
         if amount is None or not t.booking_date:
@@ -104,19 +105,28 @@ def cumulative_spend(txns, start: date, days: int) -> list[float]:
         if c is None:
             if amount < 0:
                 pend_out[i] += -amount
+            else:
+                pend_in[i] += amount
             continue
         if c.kind == "traspaso":
             continue
         by_day[i].append((c.id, amount))
     running: dict[int, float] = defaultdict(float)
-    pend = 0.0
-    out = []
+    po = pi = 0.0
+    spend, income = [], []
     for i in range(days):
         for cid, amount in by_day.get(i, []):
             running[cid] += amount
-        pend += pend_out[i]
-        out.append(round(sum(-v for v in running.values() if v < 0) + pend, 2))
-    return out
+        po += pend_out[i]
+        pi += pend_in[i]
+        spend.append(round(sum(-v for v in running.values() if v < 0) + po, 2))
+        income.append(round(sum(v for v in running.values() if v > 0) + pi, 2))
+    return spend, income
+
+
+def cumulative_spend(txns, start: date, days: int) -> list[float]:
+    """Gasto acumulado al final de cada día (ver `cumulative_flows`)."""
+    return cumulative_flows(txns, start, days)[0]
 
 
 def month_cumulative(session: Session, mes: str) -> list[float]:
@@ -125,19 +135,105 @@ def month_cumulative(session: Session, mes: str) -> list[float]:
     return cumulative_spend(transactions(session, start, end), start, (end - start).days + 1)
 
 
+def _previous_months(session: Session, mes: str, n: int) -> list[tuple[str, date, int, list]]:
+    """Los `n` meses completos anteriores a `mes` (del más reciente al más antiguo), con sus
+    movimientos: (clave, primer día, días, movimientos). Una sola consulta."""
+    start, _ = month_bounds(mes)
+    txns = transactions(session, add_months(start, -n), start - timedelta(days=1))
+    by_month: dict[str, list] = defaultdict(list)
+    for t in txns:
+        by_month[month_key(t.booking_date)].append(t)
+    out = []
+    for i in range(1, n + 1):
+        k = month_key(add_months(start, -i))
+        s, e = month_bounds(k)
+        out.append((k, s, (e - s).days + 1, by_month.get(k, [])))
+    return out
+
+
+def _normal_from(prev: list[tuple[str, date, int, list]], days: int) -> tuple[list[float], list]:
+    """Media de las curvas de los meses con gasto, alineadas por día (un mes más corto repite su
+    último valor). Devuelve (curva, meses usados)."""
+    curves, used = [], []
+    for item in prev:
+        _, s, d, txns = item
+        cur = cumulative_spend(txns, s, d)
+        if cur and cur[-1] > 0:
+            curves.append([cur[min(x, len(cur) - 1)] for x in range(days)])
+            used.append(item)
+    if not curves:
+        return [], []
+    return [round(sum(c[x] for c in curves) / len(curves), 2) for x in range(days)], used
+
+
 def normal_cumulative(session: Session, mes: str, n: int = 6) -> tuple[list[float], int]:
     """«Mes normal»: media de las curvas de los `n` meses completos anteriores con gasto,
-    alineadas por día (un mes más corto repite su último valor). Devuelve (curva, meses usados)."""
+    alineadas por día. Devuelve (curva, meses usados)."""
     start, end = month_bounds(mes)
-    days = (end - start).days + 1
-    curves = []
-    for i in range(1, n + 1):
-        cur = month_cumulative(session, month_key(add_months(start, -i)))
-        if cur and cur[-1] > 0:
-            curves.append([cur[min(d, len(cur) - 1)] for d in range(days)])
-    if not curves:
-        return [], 0
-    return [round(sum(c[d] for c in curves) / len(curves), 2) for d in range(days)], len(curves)
+    curve, used = _normal_from(_previous_months(session, mes, n), (end - start).days + 1)
+    return curve, len(used)
+
+
+def month_report(session: Session, mes: str, today: date | None = None, n: int = 6) -> dict:
+    """Informe de un mes (API-017): gasto e ingreso de cada día, curvas acumuladas del mes, del
+    anterior y de un mes normal, y cada categoría frente a su media.
+
+    Todo sale de las mismas cuentas que el Resumen (RNF-012): el gasto de cada día es lo que
+    sube la curva ese día (una devolución puede dejarlo en negativo) y la suma de los días es el
+    total del mes. En el mes en curso, la media de cada categoría es la de los meses anteriores
+    hasta el mismo día, para comparar lo comparable."""
+    today = today or date.today()
+    start, end = month_bounds(mes)
+    dias_mes = (end - start).days + 1
+    hoy = today.day if month_key(today) == mes else None
+
+    txns = transactions(session, start, end)
+    spend, income = cumulative_flows(txns, start, dias_mes)
+    counts = [0] * dias_mes
+    for t in txns:
+        if eur_of(t) is not None:
+            counts[(t.booking_date - start).days] += 1
+    dias = []
+    for i in range(dias_mes):
+        dias.append({
+            "dia": i + 1,
+            "gasto": round(spend[i] - (spend[i - 1] if i else 0.0), 2) + 0.0,  # + 0.0: nunca «-0.0»
+            "ingreso": round(income[i] - (income[i - 1] if i else 0.0), 2) + 0.0,
+            "movimientos": counts[i],
+        })
+
+    prev = _previous_months(session, mes, n)
+    normal, used = _normal_from(prev, dias_mes)
+    _, s1, d1, t1 = prev[0]
+    anterior = cumulative_spend(t1, s1, d1)
+
+    # Cada categoría frente a su media en los mismos meses que el «mes normal».
+    sums: dict[int, float] = defaultdict(float)
+    for _, _, _, mt in used:
+        if hoy:
+            mt = [t for t in mt if t.booking_date.day <= hoy]
+        for cid, v in spent_by_category(mt).items():
+            sums[cid] += v
+    gastos, _ = split(txns)
+    categorias = []
+    for b in gastos:
+        if b["category_id"] is None:
+            continue
+        media = round(sums.get(b["category_id"], 0.0) / len(used), 2) if used else 0.0
+        categorias.append({
+            "category_id": b["category_id"], "nombre": b["category_name"], "color": b["color"],
+            "emoji": b["emoji"], "total": b["total"], "media": media,
+            "diferencia": round(b["total"] - media, 2),
+        })
+
+    return {
+        "mes": mes, "dias_mes": dias_mes, "hoy": hoy, "dias": dias,
+        "acumulado": spend[:hoy] if hoy else spend,
+        "acumulado_anterior": anterior,
+        "acumulado_normal": normal,
+        "categorias": categorias,
+        "meses_normal": len(used),
+    }
 
 
 # ---------------------------------------------------------------------------

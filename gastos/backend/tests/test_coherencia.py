@@ -121,6 +121,13 @@ def test_las_cifras_del_mes_coinciden_en_todas_las_pantallas():
         assert mensual[mes]["gastos"] == gastos and mensual[mes]["ingresos"] == ingresos
         assert matriz[mes]["gastos"] == gastos and matriz[mes]["ingresos"] == ingresos
         assert stats.month_cumulative(s, mes)[-1] == gastos  # la curva del mes acaba en el total
+        # Informe del mes (API-017): la curva, la suma de los días y las categorías, iguales
+        rep = dash_router.informe_mes(mes=mes, session=s)
+        assert rep["acumulado"][-1] == gastos
+        assert round(sum(x["gasto"] for x in rep["dias"]), 2) == gastos
+        assert round(sum(x["ingreso"] for x in rep["dias"]), 2) == ingresos
+        assert {c["category_id"]: c["total"] for c in rep["categorias"]} == {
+            b["category_id"]: b["total"] for b in d["por_categoria"] if b["category_id"] is not None}
         # El detalle de cada categoría da su mismo neto
         for b in d["por_categoria"]:
             if b["category_id"] is not None:

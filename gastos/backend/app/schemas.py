@@ -212,6 +212,35 @@ class MonthBalance(BaseModel):
     balance: float
 
 
+class MesDia(BaseModel):
+    dia: int
+    gasto: float  # lo que sube la curva ese día (una devolución puede dejarlo en negativo)
+    ingreso: float
+    movimientos: int
+
+
+class MesCategoria(BaseModel):
+    category_id: int
+    nombre: str
+    color: str
+    emoji: str = ""
+    total: float
+    media: float  # en el mes en curso, la media hasta el mismo día
+    diferencia: float
+
+
+class MesOut(BaseModel):
+    mes: str
+    dias_mes: int
+    hoy: int | None  # solo en el mes en curso
+    dias: list[MesDia]
+    acumulado: list[float]  # en el mes en curso, hasta hoy
+    acumulado_anterior: list[float]
+    acumulado_normal: list[float]  # vacío si no hay meses anteriores con gasto
+    categorias: list[MesCategoria]
+    meses_normal: int
+
+
 class MatrixOut(BaseModel):
     meses: list[str]
     filas: list[MatrixRow]

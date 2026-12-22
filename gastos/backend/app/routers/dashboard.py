@@ -1,6 +1,6 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from .. import budgets
@@ -75,6 +75,15 @@ def mensual(meses: int = 6, session: Session = Depends(get_db)):
             "ingresos": round(sum(b["total"] for b in ingresos), 2),
         })
     return out
+
+
+@router.get("/mes", response_model=schemas.MesOut)
+def informe_mes(
+    mes: str | None = Query(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    session: Session = Depends(get_db),
+):
+    """Informe del mes (API-017): días, curvas acumuladas y categorías frente a su media."""
+    return stats.month_report(session, mes or stats.month_key(date.today()))
 
 
 @router.get("/matriz", response_model=schemas.MatrixOut)
