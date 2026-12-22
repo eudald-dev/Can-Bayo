@@ -2,9 +2,9 @@
 doc: 04-modelo-datos
 titulo: Modelo de datos
 proyecto: App Vida · Casa y Gastos
-version: 0.2.0
+version: 0.3.0
 estado: borrador
-actualizado: 2026-12-15
+actualizado: 2026-12-22
 ---
 
 # Modelo de datos
@@ -32,7 +32,7 @@ erDiagram
   SCENES ||--o{ DEVICE_COMMANDS : origina
 ```
 
-Tablas sin relaciones: `settings`, `login_attempts`, `push_subscriptions`, `auth_states`.
+Tablas sin relaciones: `settings`, `login_attempts`, `push_subscriptions`, `auth_states`, `deleted_transactions`, `fx_rates`, `notifications`.
 
 ## Entidades existentes (Gastos y núcleo)
 
@@ -50,6 +50,20 @@ Documentadas desde `database.py`. Se mantienen sin cambios salvo lo indicado.
 | `login_attempts` | Intentos de login por IP | `id`, `ip`, `at` | RF-001 |
 | `push_subscriptions` | Suscripción Web Push de un dispositivo | `id`, `endpoint` (único), `p256dh`, `auth`, `created_at` | RF-012, RF-024 |
 | `auth_states` | `state` OAuth de Enable Banking (un uso, 30 min) | `state`, `aspsp_name`, `created_at` | RF-002 |
+| `deleted_transactions` | Movimientos borrados a mano: su `external_id` no se vuelve a importar | `account_id`, `external_id` | RF-003, RF-004 |
+
+**Cambios en 0.3.0 (RF-027, RN-010, RN-011, RN-012):**
+
+| Tabla | Campo nuevo | Tipo | Por defecto | Descripción |
+|---|---|---|---|---|
+| `accounts` | `balance_at` | timestamptz, nulo | — | Fecha y hora del saldo que dio el banco (`balance`) |
+| `accounts` | `alias` | string | `''` | Nombre corto para mostrar («Sabadell», «Revolut · florines») |
+| `accounts` | `include_in_total` | boolean | true | Si cuenta en «Tu dinero» |
+| `accounts` | `manual_balance` | float, nulo | — | Saldo de referencia escrito por el usuario (cuentas sin conexión) |
+| `accounts` | `manual_balance_at` | date, nulo | — | Día al que corresponde el saldo de referencia (incluye sus movimientos) |
+| `transactions` | `amount_eur` | float, nulo | — | Importe en euros (igual a `amount` si la moneda es EUR; con el cambio del BCE si no; nulo si no hay cambio) |
+
+Todos se añaden con `_ensure_columns()`; `amount_eur` se rellena al guardar cada movimiento y, para los antiguos, en el arranque y en cada sincronización (solo los que estén a nulo).
 
 **Cambio propuesto en `auth_states`:** añadir `purpose` (`eb`, `casa:<proveedor>`) para reutilizarla en los OAuth de Casa (API-005, API-006). Se añade con `_ensure_columns()` con valor por defecto `eb`.
 
@@ -129,6 +143,41 @@ Orden enviada a un aparato (historial, RN-007, RF-026).
 
 - **Usada por:** RF-025.
 
+### Entidad: FxRate (`fx_rates`)
+
+Cambio de referencia del BCE (RN-010). Solo datos públicos.
+
+| Campo | Tipo | Nulo | Por defecto | Descripción |
+|---|---|---|---|---|
+| currency | string | no | — | Código ISO de la moneda («HUF») |
+| day | date | no | — | Día del cambio publicado |
+| rate | float | no | — | Unidades de la moneda por 1 € |
+
+- **Clave:** (`currency`, `day`).
+- **Usada por:** RN-010, RF-027, RNF-012.
+
+### Entidad: Notification (`notifications`)
+
+Centro de avisos (RF-029, RN-013).
+
+| Campo | Tipo | Nulo | Por defecto | Descripción |
+|---|---|---|---|---|
+| id | integer | no | autoincremental | |
+| kind | string | no | — | `presupuesto`, `saldo_bajo`, `gasto_grande`, `nuevos`, `resumen_semanal`, `nomina`, `permiso`, `prueba` |
+| dedupe_key | string | no | — | Hecho que lo origina (p. ej. `saldo_bajo:2026-12-22`, `gasto_grande:<id movimiento>`); único |
+| title | string | no | — | Título del aviso |
+| body | text | no | `''` | Texto |
+| url | string | no | `/` | Pantalla que abre |
+| created_at | timestamptz | no | now | |
+| read_at | timestamptz | sí | — | Cuándo se leyó en la app |
+| pushed | integer | no | 0 | Dispositivos a los que llegó el push |
+
+- **Índices:** único `dedupe_key`; `created_at` desc.
+- **Retención:** últimos 200.
+- **Usada por:** RF-029, RF-011, RF-012.
+
+Las preferencias de avisos viven en `settings` con la clave `avisos` (JSON: tipo → `{activo, umbral}`).
+
 ### Vigilancia de ciclos
 
 No necesita tabla: `devices.last_state` guarda `phase` y `cycle_notified` (true cuando ya se avisó del fin del ciclo actual). Al pasar a `en_marcha` se pone `cycle_notified=false`; al pasar a `terminado` se envía el push y se pone `true` (HU-015 CA-2).
@@ -143,6 +192,7 @@ No necesita tabla: `devices.last_state` guarda `phase` y `cycle_notified` (true 
 | DeviceState.phase | apagado, listo, programado, en_marcha, pausado, terminado, error | Ciclo normalizado (01-funcional) |
 | DeviceCommand.status | enviando, confirmada, fallida, no_confirmada | RN-007 |
 | ProviderConnection.status | ok, caducada, error | |
+| Notification.kind | presupuesto, saldo_bajo, gasto_grande, nuevos, resumen_semanal, nomina, permiso, prueba | RF-029 |
 
 ## Migraciones y datos iniciales
 
@@ -156,6 +206,8 @@ No necesita tabla: `devices.last_state` guarda `phase` y `cycle_notified` (true 
 
 - Movimientos y categorías: indefinido (son el histórico del usuario).
 - `login_attempts`: se limpian los de más de 24 h.
+- `notifications`: últimos 200.
+- `fx_rates`: indefinido (pocos datos públicos).
 - `device_commands`: últimas 1.000.
 - Desconectar un proveedor borra su `provider_connections` (credenciales) y deja sus aparatos con `enabled=false` hasta reconectar o borrarlos.
 - Datos de comercios conocidos del usuario: solo en su base de datos (RN-008).

@@ -2,14 +2,28 @@
 doc: CHANGELOG
 titulo: Historial de cambios de la especificación
 proyecto: App Vida · Casa y Gastos
-version: 0.2.0
+version: 0.3.0
 estado: borrador
-actualizado: 2026-12-15
+actualizado: 2026-12-22
 ---
 
 # CHANGELOG de la especificación
 
 Formato: versión, fecha y cambios agrupados en Añadido / Cambiado / Descartado, siempre con los IDs afectados.
+
+## [0.3.0] - 2026-12-22
+### Añadido
+- Fase F4 «Mi dinero y Gastos 2.0» (petición del usuario del 22/12): T-020 a T-027.
+- RF-027 (Mi dinero), RF-028 (informe visual del mes), RF-029 (avisos configurables y centro de avisos), RF-030 (arranque con animación); HU-018 a HU-021; RN-010 (todo en euros), RN-011 (saldo total), RN-012 (cuentas y bolsillos), RN-013 (avisos sin ruido); RNF-012 (exactitud de las cifras).
+- UI-016 (Mi dinero), UI-017 (Avisos), UI-018 (pantalla de arranque); API-015 a API-020.
+- 04-modelo-datos: campos nuevos de `accounts` y `transactions.amount_eur`; tablas `fx_rates` y `notifications`; `deleted_transactions` documentada (ya existía).
+- 03-arquitectura: BCE como fuente pública de cambios y segundo cron diario (tarde).
+### Cambiado
+- 06-ui-ux: el sistema de diseño descrito pasa a ser el v2 «Claro y calmado» que ya estaba en el código (Inter, azul para acciones, verde y rojo con significado). UI-003 y UI-006 con la curva del mes, el calendario y las barras apiladas.
+- RNF-003 concreta la pantalla de arranque en `index.html` y la medición con Playwright.
+### Corregido (encontrado al planificar)
+- Revolut: la cuenta en euros se borró al registrar el bolsillo en florines (mismo IBAN); ningún movimiento de Revolut en euros llegaba a la app (T-020, RN-012).
+- Los movimientos del bolsillo en florines se sumaban como euros (T-021, RN-010).
 
 ## [0.2.0] - 2026-12-15
 ### Añadido

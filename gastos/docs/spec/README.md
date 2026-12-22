@@ -2,22 +2,22 @@
 doc: README
 titulo: Índice de la especificación
 proyecto: App Vida · Casa y Gastos
-version: 0.2.0
+version: 0.3.0
 estado: borrador
-actualizado: 2026-12-15
+actualizado: 2026-12-22
 ---
 
 # App Vida · Casa y Gastos · Especificación
 
 > Fuente de verdad del proyecto. Claude Code implementa a partir de estos documentos (ver `CLAUDE.md` en la raíz del repo). Si algo no está aquí, no está decidido.
 
-**Versión de la spec:** 0.2.0 · **Estado global:** borrador · **Última actualización:** 2026-12-15
+**Versión de la spec:** 0.3.0 · **Estado global:** borrador · **Última actualización:** 2026-12-22
 
 ## Resumen
 
 App personal de Eu, instalada en el móvil y en una tablet de casa, para controlar la casa (lavadora, lavavajillas, tele y música) y los gastos (Mis Gastos, ya en marcha). Primer paso de la app-vida. Coste de infraestructura: 0 €.
 
-**Estado:** Gastos implementado y listo para producción (faltan pasos del usuario, T-003). Casa implementado con aparatos simulados; las integraciones reales esperan las marcas de los aparatos (Q-001).
+**Estado:** Gastos en producción en Vercel con Supabase y bancos conectados. En marcha la fase F4 «Mi dinero y Gastos 2.0» (dinero total, informe del mes, avisos, arranque animado y la corrección de Revolut). Casa implementado con aparatos simulados; las integraciones reales esperan las marcas de los aparatos (Q-001).
 
 ## Documentos
 

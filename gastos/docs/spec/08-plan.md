@@ -2,9 +2,9 @@
 doc: 08-plan
 titulo: Plan de desarrollo
 proyecto: App Vida · Casa y Gastos
-version: 0.2.0
+version: 0.3.0
 estado: borrador
-actualizado: 2026-12-15
+actualizado: 2026-12-22
 ---
 
 # Plan de desarrollo
@@ -21,6 +21,7 @@ Estados de tarea: `pendiente` · `en curso` · `hecha` · `bloqueada` (indica po
 | F1 | Casa con aparatos simulados | Toda la experiencia de Casa funcionando con el proveedor `fake` | hecha |
 | F2 | Aparatos reales | Poner lavadora y lavavajillas, mando de la tele y música desde la app | bloqueada (Q-001, Q-003) |
 | F3 | Extras | Avisos de fin, modo panel, historial, escenas, APK | pendiente |
+| F4 | Mi dinero y Gastos 2.0 | Dinero total de Sabadell + Revolut en una cifra, informe visual del mes, avisos útiles en el móvil y arranque animado, desplegado en producción | en curso |
 
 ## F0 · Base
 
@@ -322,3 +323,136 @@ Exportar los datos de producción (movimientos, categorías, reglas, presupuesto
 - [ ] Exportación descargable desde Ajustes
 - [ ] Restauración probada en una base SQLite local
 - [ ] La exportación no contiene credenciales ni tokens
+
+## F4 · Mi dinero y Gastos 2.0
+
+> Pedido por el usuario el 2026-12-22: mejor carga inicial con animación, visualización de gastos por mes mucho mejor, avisos en el móvil, cálculo por categoría y mes, y ver el dinero total unificando Sabadell (4,07 €) y Revolut (4,06 €). Al terminar y probarlo todo, desplegar. Se hacen en este orden, una a una.
+
+### T-020 · Revolut completo: bolsillos con el mismo IBAN
+- **Fase:** F4
+- **Estado:** pendiente
+- **Cubre:** RN-012, RF-002, RF-003, RNF-012
+- **Depende de:** T-001
+
+Error encontrado: Revolut da el mismo IBAN a sus bolsillos (euros y florines) y `_merge_previous_account()` fusiona solo por IBAN, así que al registrar el bolsillo en florines borró la cuenta en euros: ningún movimiento de Revolut en euros ha llegado a la app. Se corrige la fusión (mismo IBAN **y** moneda, y solo entre conexiones distintas), las cuentas que falten de una sesión vigente se recuperan solas en cada sincronización (`GET /sessions/{id}` de Enable Banking, sin volver a autorizar) y se recupera la cuenta en euros en los datos reales, con copia de seguridad previa (`migrate_to_postgres.py --descargar`).
+
+**Archivos / áreas:** `backend/app/enablebanking.py`, `backend/app/sync.py`, `backend/tests/test_enablebanking.py`.
+
+**Criterios de hecho**
+- [ ] Test: dos bolsillos con el mismo IBAN en una misma sesión quedan como dos cuentas
+- [ ] Test: al reconectar, mismo IBAN y moneda se fusionan; distinta moneda no
+- [ ] Test: una cuenta de la sesión que falta en la base de datos se recupera en la siguiente sincronización
+- [ ] Copia de seguridad de Supabase descargada antes de tocar los datos reales
+- [ ] La cuenta de Revolut en euros aparece con sus movimientos y su saldo (comprobado solo con recuentos)
+
+### T-021 · Todo en euros
+- **Fase:** F4
+- **Estado:** pendiente
+- **Cubre:** RN-010, RNF-012, RF-027
+- **Depende de:** T-001
+
+Tabla `fx_rates` con los cambios del BCE, columna `transactions.amount_eur` (al guardar cada movimiento y relleno de los antiguos) y todas las sumas de `stats.py` y `budgets.py` en euros. Los saldos en otra moneda se convierten igual.
+
+**Archivos / áreas:** `backend/app/fx.py` (nuevo), `database.py`, `enablebanking.py`, `routers/import_router.py`, `stats.py`, `budgets.py`, `tests/test_fx.py`.
+
+**Criterios de hecho**
+- [ ] Test: un movimiento en florines se suma convertido con el cambio de su fecha (o el último anterior)
+- [ ] Test: sin cambio disponible, el movimiento queda fuera de las sumas y se cuenta como «sin cambio»
+- [ ] Test de coherencia con una cuenta en florines: ninguna suma usa el importe sin convertir
+- [ ] El acceso al BCE solo descarga ficheros públicos (no envía datos del usuario)
+
+### T-022 · Mi dinero: saldo total unificado
+- **Fase:** F4
+- **Estado:** pendiente
+- **Cubre:** RF-027, RN-011, HU-018, UI-016, UI-003, API-015, API-016
+- **Depende de:** T-020, T-021
+
+Campos nuevos de `accounts` (04-modelo-datos), cálculo del saldo de cada cuenta y del total (RN-011), evolución diaria de 12 meses y previsión a fin de mes con la nómina esperada (importe y día habituales según los últimos meses). Tarjeta «Tu dinero» en el Resumen y pantalla Mi dinero con su gráfico de líneas.
+
+**Archivos / áreas:** `backend/app/dinero.py` (nuevo), `routers/dinero_router.py` (nuevo), `database.py`, `enablebanking.py` (`balance_at`), `schemas.py`, `frontend/src/app/pages/dinero.ts` (nuevo), `line-chart.ts` (nuevo), `pages/dashboard.ts`, `api.service.ts`, `models.ts`, `app.routes.ts`, `app.ts`.
+
+**Criterios de hecho**
+- [ ] Tests de RN-011: saldo del banco, saldo de referencia más movimientos posteriores, cuenta excluida, bolsillo en otra moneda, evolución hacia atrás y previsión
+- [ ] Tras sincronizar, «Tu dinero» es la suma de los saldos de Sabadell y Revolut que da el banco (HU-018 CA-1: hoy, 4,07 € + 4,06 € = 8,13 €)
+- [ ] Mi dinero comprobada con capturas a 390 px en claro y oscuro
+- [ ] Build sin superar los presupuestos de tamaño
+
+### T-023 · Cifras por categoría y mes, revisadas
+- **Fase:** F4
+- **Estado:** pendiente
+- **Cubre:** RNF-012, RN-003, RF-009, RF-010
+- **Depende de:** T-020, T-021
+
+Tests de coherencia entre `/api/dashboard`, `/dashboard/mensual`, `/dashboard/matriz`, `/dashboard/categoria/{id}`, `/budgets` y `/dashboard/mes`; un cargo «en curso» y su confirmación cuentan una vez; recargas de Revolut desde Sabadell reconocidas como traspaso en los dos lados con los textos de Enable Banking; auditoría de los datos reales (solo recuentos y totales).
+
+**Archivos / áreas:** `backend/app/stats.py`, `categorization.py` (reglas de traspaso para los textos de Enable Banking), `tests/test_coherencia.py` (nuevo).
+
+**Criterios de hecho**
+- [ ] Test: para cada mes, la suma por categorías coincide con el total del mes en todos los endpoints
+- [ ] Test: un cargo en curso y su confirmación cuentan una sola vez
+- [ ] Recargas Sabadell → Revolut como traspaso en los dos lados (textos reales de Enable Banking)
+- [ ] Auditoría de los datos reales sin anomalías pendientes, anotada solo con recuentos
+
+### T-024 · Informe visual del mes
+- **Fase:** F4
+- **Estado:** pendiente
+- **Cubre:** RF-028, HU-019, UI-003, UI-006, API-017
+- **Depende de:** T-023
+
+Endpoint del informe del mes y, en el frontend, curva del mes, calendario con hoja del día, categorías frente a su media y barras mensuales apiladas en Mes a mes.
+
+**Archivos / áreas:** `backend/app/routers/dashboard.py` (`/mes`), `stats.py`, `frontend/src/app/line-chart.ts`, `calendar-heatmap.ts`, `stacked-bars.ts`, `day-sheet.ts` (nuevos), `pages/dashboard.ts`, `pages/evolucion.ts`.
+
+**Criterios de hecho**
+- [ ] Test de API-017: días, acumulados (mes, anterior y normal) y categorías frente a su media
+- [ ] Curva, calendario con hoja del día y categorías frente a su media en el Resumen; barras apiladas en Mes a mes
+- [ ] Gráficos revisados contra los antipatrones de la guía `dataviz` y comprobados con capturas a 390 px en claro y oscuro
+- [ ] Build sin superar los presupuestos de tamaño
+
+### T-025 · Avisos útiles en el móvil
+- **Fase:** F4
+- **Estado:** pendiente
+- **Cubre:** RF-029, RF-012, RN-013, HU-020, UI-017, API-018, API-019, API-020
+- **Depende de:** T-022
+
+Tipos de aviso nuevos con preferencias, centro de avisos con campana en la cabecera, segundo cron diario (tarde) y avisos de presupuesto guardados también en el centro. Los ajustes de avisos pasan de Presupuestos a la pantalla Avisos.
+
+**Archivos / áreas:** `backend/app/avisos.py` (nuevo), `routers/avisos_router.py` (nuevo), `routers/cron_router.py` (`/tarde`), `budgets.py`, `push.py`, `sync.py`, `gastos/vercel.json`, `frontend/src/app/pages/avisos.ts` (nuevo), `avisos.service.ts` (nuevo), `app.ts`, `pages/presupuestos.ts`.
+
+**Criterios de hecho**
+- [ ] Tests: cada tipo se envía una sola vez por hecho, respeta las preferencias y queda en el centro aunque no haya dispositivos
+- [ ] Test: `/api/cron/tarde` exige el secreto
+- [ ] Campana con no leídos y pantalla Avisos comprobadas a 390 px
+- [ ] Aviso de prueba recibido en el móvil tras desplegar
+
+### T-026 · Arranque con animación
+- **Fase:** F4
+- **Estado:** pendiente
+- **Cubre:** RF-030, RNF-003, HU-021, UI-018
+- **Depende de:** T-001
+
+Pantalla de arranque en `index.html` (HTML y CSS en línea) que Angular retira al pintar datos; entrada escalonada del Resumen solo en la primera carga; peticiones del Resumen en paralelo.
+
+**Archivos / áreas:** `frontend/src/index.html`, `app.ts`, `pages/dashboard.ts`, `store.service.ts`.
+
+**Criterios de hecho**
+- [ ] La pantalla de arranque se ve antes de cargar el JavaScript y se retira al pintar datos o a los 4 s
+- [ ] Con «reducir movimiento» no hay animación
+- [ ] Tiempos medidos con Playwright en la versión compilada y anotados en esta tarea
+
+### T-027 · Pruebas completas y despliegue
+- **Fase:** F4
+- **Estado:** pendiente
+- **Cubre:** RNF-011, RNF-012, RNF-006, RF-014
+- **Depende de:** T-020, T-021, T-022, T-023, T-024, T-025, T-026
+
+Tests, build, recorrido de extremo a extremo con Playwright contra una copia local de los datos (nunca contra producción), `npx vercel --prod` desde `gastos/`, comprobación de `/api/health` y de los dos cron.
+
+**Archivos / áreas:** todo el proyecto; `gastos/vercel.json`; Vercel.
+
+**Criterios de hecho**
+- [ ] Todos los tests de backend en verde y build sin errores ni avisos
+- [ ] Recorrido con Playwright por Resumen, Mi dinero, Mes a mes y Avisos sobre una copia local de los datos
+- [ ] Desplegado con `npx vercel --prod` y `/api/health` sin nada pendiente de configurar
+- [ ] Los dos cron diarios aparecen en Vercel
+- [ ] Spec validada y CHANGELOG 0.3.0 cerrado

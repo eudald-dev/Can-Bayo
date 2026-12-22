@@ -2,9 +2,9 @@
 doc: 01-funcional
 titulo: Especificación funcional
 proyecto: App Vida · Casa y Gastos
-version: 0.2.0
+version: 0.3.0
 estado: borrador
-actualizado: 2026-12-15
+actualizado: 2026-12-22
 ---
 
 # Especificación funcional
@@ -13,8 +13,8 @@ actualizado: 2026-12-15
 
 | Módulo | Descripción | Requisitos | Estado |
 |---|---|---|---|
-| Gastos | «Mis Gastos»: bancos, clasificación, resumen, presupuestos y avisos | RF-001 a RF-012 | Implementado (documentado desde el código) |
-| Núcleo | Inicio, instalación como app, modo panel, ajustes comunes | RF-013 a RF-016 | Nuevo |
+| Gastos | «Mis Gastos»: bancos, clasificación, resumen, presupuestos, avisos y «Mi dinero» | RF-001 a RF-012, RF-027 a RF-029 | Implementado (documentado desde el código); RF-027 a RF-029 nuevos en 0.3.0 |
+| Núcleo | Inicio, instalación como app, modo panel, ajustes comunes, arranque | RF-013 a RF-016, RF-030 | Nuevo |
 | Casa | Conexión con fabricantes, aparatos, tele, música, avisos, escenas | RF-017 a RF-026 | Nuevo |
 
 ## Roles y permisos
@@ -124,6 +124,31 @@ El sistema deberá permitir fijar un límite mensual por categoría de gasto en 
 
 Cuando el usuario active los avisos en un dispositivo, el sistema deberá guardar su suscripción Web Push y enviarle los avisos cifrados de extremo a extremo. Deberá permitir enviar un aviso de prueba y darse de baja.
 
+### RF-027 · Mi dinero: saldo total unificado
+- **Prioridad:** Must
+- **Módulo:** Gastos
+- **Estado:** aprobado
+
+El sistema deberá mostrar cuánto dinero tiene el usuario en total, sumando en euros el saldo de todas sus cuentas incluidas según RN-011, con la fecha de cada saldo y el desglose por cuenta (Sabadell, Revolut y sus bolsillos).
+Cuando una cuenta esté conectada al banco, el sistema deberá usar el saldo que da el banco en cada sincronización; cuando no lo esté, deberá permitir escribir un saldo de referencia y sumarle los movimientos posteriores.
+El sistema deberá mostrar la evolución del dinero total en los últimos 12 meses y una previsión a fin de mes.
+
+### RF-028 · Informe visual del mes
+- **Prioridad:** Must
+- **Módulo:** Gastos
+- **Estado:** aprobado
+
+Para el mes elegido, el sistema deberá mostrar: el gasto acumulado día a día frente a un mes normal (media de los meses completos anteriores) y frente al mes anterior; un calendario con el gasto de cada día, donde tocar un día muestra sus movimientos; y cada categoría comparada con su media.
+En Mes a mes, el sistema deberá mostrar barras mensuales apiladas por categoría (las 6 con más gasto y «Resto») además del gráfico por categoría y la tabla de cifras existentes.
+
+### RF-029 · Avisos útiles y configurables
+- **Prioridad:** Should
+- **Módulo:** Gastos
+- **Estado:** aprobado
+
+El sistema deberá poder avisar de: límites de presupuesto (RF-011), dinero total por debajo de un umbral, un gasto por encima de un importe, movimientos nuevos por clasificar tras sincronizar, un resumen semanal, la llegada de la nómina y un permiso bancario a punto de caducar. Cada tipo se podrá activar o desactivar y ajustar su umbral en Ajustes.
+Todos los avisos enviados deberán quedar en un centro de avisos dentro de la app, con los no leídos marcados, también cuando el push no pueda llegar al dispositivo (RN-013).
+
 ### Módulo: Núcleo
 
 ### RF-013 · Casa en la navegación principal
@@ -158,6 +183,14 @@ El sistema deberá poder generarse como archivo APK de Android con el mismo cód
 
 Cuando el usuario active el modo panel en un dispositivo, el sistema deberá mostrar solo el módulo Casa a pantalla completa, con botones grandes, y mantener la pantalla encendida mientras la app esté abierta.
 Mientras el modo panel esté activo, el sistema deberá pedir contraseña o PIN para abrir Gastos, Ajustes o salir del modo panel (ver Q-004).
+
+### RF-030 · Arranque con animación
+- **Prioridad:** Should
+- **Módulo:** Núcleo
+- **Estado:** aprobado
+
+Cuando el usuario abra la app, el sistema deberá mostrar al instante una pantalla de arranque con la marca animada, sin esperar a que cargue el código, y retirarla con una transición en cuanto haya datos que enseñar (de caché o del servidor), como mucho a los 4 s.
+Si el sistema operativo pide reducir el movimiento, la pantalla de arranque deberá aparecer sin animación.
 
 ### Módulo: Casa
 
@@ -424,6 +457,54 @@ El sistema deberá registrar cada orden enviada (aparato, acción, origen: app, 
 **Criterios de aceptación**
 - **CA-1** Dado varias órdenes enviadas, Cuando abro el historial, Entonces veo las últimas 100 con aparato, acción, origen, hora y resultado.
 
+### HU-018 · Saber cuánto dinero tengo
+- **Prioridad:** Must
+- **Cubre:** RF-027
+
+**Como** Eu **quiero** ver en una sola cifra el dinero de Sabadell y Revolut **para** saber con cuánto cuento hasta la nómina.
+
+**Criterios de aceptación**
+- **CA-1** Dado Sabadell con 4,07 € y Revolut con 4,06 € según el banco, Cuando abro el Resumen, Entonces veo «Tu dinero · 8,13 €» y, al tocarlo, el desglose por cuenta con la hora de cada saldo.
+- **CA-2** Dado un bolsillo de Revolut en florines, Cuando se suma al total, Entonces cuenta convertido a euros (RN-010).
+- **CA-3** Dado una cuenta sin conexión con saldo de referencia de 100 € el día 10, Cuando entra un gasto de 20 € con fecha 12, Entonces esa cuenta muestra 80 €.
+- **CA-4** Dado el historial de movimientos, Cuando abro Mi dinero, Entonces veo la evolución de los últimos 12 meses y la previsión a fin de mes.
+
+**Casos límite:** saldo del banco de hace horas (se ve su hora); cuenta excluida del total; ninguna cuenta con saldo (se pide escribirlo); los dos bolsillos de Revolut con el mismo IBAN (RN-012).
+
+### HU-019 · Ver mi mes de un vistazo
+- **Prioridad:** Must
+- **Cubre:** RF-028
+
+**Como** Eu **quiero** ver mi mes en gráficos claros **para** entender en qué días y en qué cosas se me va el dinero.
+
+**Criterios de aceptación**
+- **CA-1** Dado el mes en curso, Cuando abro el Resumen, Entonces veo la curva del gasto acumulado frente a un mes normal y al mes pasado, con el día de hoy marcado.
+- **CA-2** Dado el calendario del mes, Cuando toco un día, Entonces veo sus movimientos y su total.
+- **CA-3** Dado una categoría en la que este mes gasto más que de media, Cuando miro el mes, Entonces aparece con «+X € sobre tu media».
+- **CA-4** Dado Mes a mes, Cuando lo abro, Entonces veo 12 barras mensuales apiladas por categoría y puedo tocar un mes para verlo.
+
+### HU-020 · Avisos que me sirven
+- **Prioridad:** Should
+- **Cubre:** RF-029, RF-012
+
+**Como** Eu **quiero** que el móvil me avise de lo importante (poco dinero, un gasto grande, cosas por clasificar) **para** reaccionar a tiempo sin abrir la app.
+
+**Criterios de aceptación**
+- **CA-1** Dado el aviso de dinero bajo a 50 €, Cuando mi dinero total baja de 50 €, Entonces recibo un aviso y no otro hasta que vuelva a superar el umbral.
+- **CA-2** Dado el umbral de gasto grande en 100 €, Cuando entra un gasto de 150 €, Entonces recibo «Gasto de 150 € en <comercio>».
+- **CA-3** Dado avisos que no llegaron al móvil, Cuando abro la app, Entonces los veo en el centro de avisos marcados como no leídos.
+- **CA-4** Dado que desactivo un tipo de aviso, Cuando ocurre su hecho, Entonces no recibo ese aviso.
+
+### HU-021 · Abrir la app sin esperar
+- **Prioridad:** Should
+- **Cubre:** RF-030
+
+**Como** Eu **quiero** que la app se abra al momento y con una animación cuidada **para** que se sienta rápida y propia.
+
+**Criterios de aceptación**
+- **CA-1** Dado la app instalada, Cuando la abro, Entonces aparece al instante la pantalla de arranque con la marca animada y en menos de 1 s veo el Resumen con los datos guardados.
+- **CA-2** Dado «reducir movimiento» activado en el móvil, Cuando abro la app, Entonces la pantalla de arranque aparece sin animación.
+
 ## Reglas de negocio
 
 ### RN-001 · Bizum a personas
@@ -452,6 +533,18 @@ Comercios conocidos, tokens, claves `.pem`, `.env` y bases de datos nunca se sub
 
 ### RN-009 · Credenciales de proveedores
 Los tokens de fabricantes y servicios solo viven cifrados en el servidor. Nunca se envían al navegador ni aparecen en logs.
+
+### RN-010 · Todo en euros
+Las sumas y los saldos se hacen en euros. Un movimiento en otra moneda (p. ej. el bolsillo de florines de Revolut) se convierte con el cambio de referencia del BCE de su fecha, o el último publicado antes. Si no hay cambio disponible, no entra en las sumas y se marca «sin cambio». Del BCE solo se descargan sus cambios públicos: no se envía ningún dato del usuario.
+
+### RN-011 · Saldo total
+El saldo de una cuenta conectada es el que da el banco en la última sincronización (el disponible si lo hay; si no, el contable), con su fecha y hora. El de una cuenta sin conexión es el saldo de referencia que escribe el usuario, con su fecha, más los movimientos con fecha posterior; los de ese día o anteriores se consideran ya incluidos. El total suma en euros las cuentas incluidas: los traspasos entre cuentas propias se compensan solos. La evolución se reconstruye hacia atrás desde el saldo actual restando los movimientos.
+
+### RN-012 · Cuentas y bolsillos
+Una cuenta se identifica por su `uid` del banco: dos cuentas con el mismo IBAN y distinta moneda (bolsillos de Revolut) son cuentas distintas. Al reconectar un banco, una cuenta nueva solo se fusiona con una anterior si viene de otra conexión y coincide en IBAN y moneda. Las cuentas de una conexión vigente que falten en la base de datos se recuperan solas en la siguiente sincronización.
+
+### RN-013 · Avisos sin ruido
+Cada aviso se envía una sola vez por hecho (el mismo cruce de umbral, el mismo movimiento o la misma semana) y respeta las preferencias de su tipo. Los avisos programados salen como mucho dos veces al día, con las sincronizaciones de la mañana y de la tarde. Todos quedan en el centro de avisos, que guarda los últimos 200.
 
 ## Estados de las entidades principales
 
@@ -510,7 +603,12 @@ sequenceDiagram
 
 | Evento | Destinatario | Canal | Contenido | Se puede desactivar |
 |---|---|---|---|---|
-| Presupuesto al 80 % / 100 % | Eu | Web Push | Categoría, gastado y límite | Sí (Ajustes) |
+| Presupuesto al 80 % / 100 % | Eu | Web Push + centro de avisos | Categoría, gastado y límite | Sí (Ajustes → Avisos) |
+| Dinero total por debajo del umbral (50 € por defecto) | Eu | Web Push + centro de avisos | «Te quedan 38 € entre tus cuentas» | Sí, con umbral |
+| Gasto grande (100 € por defecto) | Eu | Web Push + centro de avisos | Importe, comercio y cuenta | Sí, con umbral |
+| Movimientos nuevos por clasificar | Eu | Web Push + centro de avisos | «6 movimientos nuevos · 2 por clasificar» | Sí |
+| Resumen semanal (domingo por la tarde) | Eu | Web Push + centro de avisos | Gastado en la semana y frente a lo habitual | Sí |
+| Nómina recibida | Eu | Web Push + centro de avisos | Importe y dinero total tras cobrar | Sí |
+| Permiso bancario a punto de caducar | Eu | Aviso en la app (Bancos) + Web Push a 7 y a 1 día | Banco y fecha | Sí (el aviso en Bancos no) |
 | Lavadora o lavavajillas terminado | Eu | Web Push | «Lavadora terminada · hace 2 min» | Sí (por aparato) |
-| Permiso bancario a punto de caducar | Eu | Aviso en la app (Bancos) | Banco y fecha | No |
 | Conexión con fabricante caída | Eu | Aviso en la app (Ajustes y Casa) | Proveedor y acción «Reconectar» | No |

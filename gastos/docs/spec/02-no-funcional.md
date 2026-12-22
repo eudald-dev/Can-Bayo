@@ -2,9 +2,9 @@
 doc: 02-no-funcional
 titulo: Requisitos no funcionales
 proyecto: App Vida · Casa y Gastos
-version: 0.1.0
+version: 0.3.0
 estado: borrador
-actualizado: 2026-12-15
+actualizado: 2026-12-22
 ---
 
 # Requisitos no funcionales
@@ -40,8 +40,8 @@ La interfaz deberá reaccionar a cada toque en menos de 100 ms («Enviando…»)
 - **Prioridad:** Should
 - **Categoría:** Rendimiento
 
-La app instalada deberá pintar la pantalla de inicio con datos de caché en menos de 1 s y con datos frescos en menos de 3 s con 4G. Las animaciones solo usan `transform` y `opacity` (convenciones existentes de Mis Gastos).
-**Cómo se verifica:** Lighthouse en móvil (modo PWA) y prueba manual en la tablet.
+La app instalada deberá pintar la pantalla de inicio con datos de caché en menos de 1 s y con datos frescos en menos de 3 s con 4G. La pantalla de arranque (RF-030) va escrita en el propio `index.html` (HTML y CSS en línea) para verse antes de que cargue el JavaScript. El Resumen pide sus datos en paralelo, no en cascada. Las animaciones solo usan `transform` y `opacity` (convenciones existentes de Mis Gastos) y respetan `prefers-reduced-motion`.
+**Cómo se verifica:** Lighthouse en móvil (modo PWA), tiempos medidos con Playwright en la versión compilada (primer pintado y Resumen con datos) y prueba manual en el móvil.
 
 ## Disponibilidad y recuperación
 
@@ -124,3 +124,10 @@ Cada orden a aparatos y cada sincronización bancaria deberán quedar registrada
 
 Todos los tests de backend en verde (`pytest -q`, hoy 56+) y `npm run build` sin errores tras cada tarea. Cada proveedor de Casa tiene tests con respuestas grabadas o con el simulador oficial cuando exista (p. ej. Home Connect ofrece un simulador de aparatos). Añadir un proveedor no debe tocar el código de los demás.
 **Cómo se verifica:** CI o ejecución local antes de cada commit (ver 07-calidad).
+
+### RNF-012 · Exactitud de las cifras
+- **Prioridad:** Must
+- **Categoría:** Calidad
+
+Las cifras de gasto, ingreso y neto por categoría y mes deberán coincidir en todas las pantallas (Resumen, informe del mes, Mes a mes, detalle de categoría y presupuestos), estar en euros (RN-010), no contar dos veces un cargo «en curso» y su confirmación, no perder movimientos de ninguna cuenta conectada (RN-012) y excluir los traspasos (RN-003).
+**Cómo se verifica:** tests de coherencia que comparan los endpoints sobre los mismos datos; auditoría de los datos reales antes de cada despliegue que solo muestra recuentos y totales, nunca movimientos (RNF-007).

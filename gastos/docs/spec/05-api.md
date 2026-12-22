@@ -2,9 +2,9 @@
 doc: 05-api
 titulo: API
 proyecto: App Vida · Casa y Gastos
-version: 0.2.0
+version: 0.3.0
 estado: borrador
-actualizado: 2026-12-15
+actualizado: 2026-12-22
 ---
 
 # API
@@ -32,13 +32,138 @@ Documentados desde los routers. Sin cambios salvo los indicados en el plan.
 | `/api/import` | `POST /csv` | RF-004 |
 | `/api/transactions` | `GET ""`, `GET /pendientes`, `GET /{id}/similares`, `POST /mover-comercio`, `POST /{id}/assign`, `POST /{id}/unassign` | RF-005, RF-006, RF-007 |
 | `/api/categories` | `GET`, `POST`, `PUT /{id}`, `DELETE /{id}` | RF-008 |
-| `/api/dashboard` | `GET ""` (con `anterior`, `comercios`), `GET /mensual`, `GET /matriz`, `GET /categoria/{id}` | RF-009, RF-010 |
+| `/api/dashboard` | `GET ""` (con `anterior`, `comercios`), `GET /mensual`, `GET /matriz`, `GET /categoria/{id}`, `GET /mes` (API-017) | RF-009, RF-010, RF-028 |
 | `/api/budgets` | `GET /budgets`, `PUT /budgets/base`, `PUT /budgets/{category_id}` | RF-011 |
 | `/api/push` | `GET /clave`, `POST /suscribir`, `POST /baja`, `POST /prueba` | RF-012 |
-| `/api/cron` | `GET /sync` (Vercel cron) | RF-003 |
+| `/api/cron` | `GET /sync` (Vercel cron de la mañana) y `GET /tarde` (API-020) | RF-003, RF-029 |
+| `/api/dinero` | `GET ""` (API-015), `PATCH /cuentas/{id}` (API-016) | RF-027 |
+| `/api/avisos` | `GET ""`, `POST /leidos` (API-018), `GET/PUT /preferencias` (API-019) | RF-029 |
 | Salud | `GET /api/health` | RNF-010 |
 
 ## Endpoints nuevos
+
+### Módulo: Gastos (0.3.0)
+
+### API-015 · GET /api/dinero
+- **Prioridad:** Must
+- **Cubre:** RF-027, RN-010, RN-011
+- **Auth:** sesión
+
+Dinero total, desglose por cuenta, evolución diaria de los últimos 12 meses y previsión a fin de mes. Todo en euros.
+
+**Response 200**
+```json
+{"total": 8.13, "actualizado": "2026-12-22T15:02:11Z",
+ "cuentas": [{"id": "f249…", "nombre": "Sabadell", "banco": "Banco de Sabadell", "moneda": "EUR",
+              "saldo": 4.07, "saldo_moneda": 4.07, "fuente": "banco", "fecha": "2026-12-22T15:02:11Z",
+              "incluida": true, "conectada": true, "ultimo_movimiento": "2026-12-22"}],
+ "historia": [{"dia": "2025-12-23", "total": 312.40}],
+ "prevision": {"fin_mes": -120.0, "gasto_restante": 380.0, "ingresos_esperados": 2140.0, "con_nomina": 2020.0,
+               "dia_nomina": 26},
+ "sin_cambio": 0}
+```
+`fuente`: `banco` (RN-011, saldo de la sincronización), `manual` (saldo de referencia + movimientos posteriores) o `sin_saldo`.
+
+**Errores**
+| Código | Cuándo |
+|---|---|
+| 401 | Sin sesión válida |
+
+### API-016 · PATCH /api/dinero/cuentas/{id}
+- **Prioridad:** Must
+- **Cubre:** RF-027
+- **Auth:** sesión
+
+Cambia el alias, si la cuenta cuenta en el total y su saldo de referencia.
+
+**Request**
+```json
+{"alias": "Revolut", "incluida": true, "saldo_referencia": 4.06, "fecha_referencia": "2026-12-22"}
+```
+`saldo_referencia: null` borra el saldo de referencia.
+
+**Errores**
+| Código | Cuándo |
+|---|---|
+| 404 | Cuenta inexistente |
+| 422 | Fecha futura o importe no numérico |
+
+### API-017 · GET /api/dashboard/mes
+- **Prioridad:** Must
+- **Cubre:** RF-028, RNF-012
+- **Auth:** sesión
+
+Informe de un mes (`?mes=YYYY-MM`, por defecto el actual): gasto e ingreso de cada día, curva acumulada del mes, del mes anterior y de un mes normal (media de los 6 meses completos anteriores con datos), y categorías frente a su media.
+
+**Response 200**
+```json
+{"mes": "2026-12", "dias_mes": 31, "hoy": 22,
+ "dias": [{"dia": 1, "gasto": 12.5, "ingreso": 0.0, "movimientos": 3}],
+ "acumulado": [12.5, 40.1],
+ "acumulado_anterior": [8.0, 30.2],
+ "acumulado_normal": [10.3, 35.0],
+ "categorias": [{"category_id": 2, "nombre": "Restaurantes y bares", "color": "#FF7043",
+                 "total": 210.0, "media": 160.0, "diferencia": 50.0}],
+ "meses_normal": 6}
+```
+
+**Errores**
+| Código | Cuándo |
+|---|---|
+| 422 | Mes con formato distinto de `YYYY-MM` |
+
+Los movimientos de un día se piden con el endpoint existente `GET /api/transactions?desde=…&hasta=…`.
+
+### API-018 · GET /api/avisos
+- **Prioridad:** Should
+- **Cubre:** RF-029, RN-013
+- **Auth:** sesión
+
+Centro de avisos: los últimos 50 (`?limit=`, máx. 200) y el número de no leídos. `POST /api/avisos/leidos` marca todos como leídos (o los `ids` del cuerpo).
+
+**Response 200**
+```json
+{"no_leidos": 2,
+ "avisos": [{"id": 9, "kind": "saldo_bajo", "title": "Te quedan 38 €", "body": "Entre Sabadell y Revolut",
+             "url": "/dinero", "created_at": "2026-12-22T17:01:00Z", "read_at": null}]}
+```
+
+### API-019 · GET/PUT /api/avisos/preferencias
+- **Prioridad:** Should
+- **Cubre:** RF-029
+- **Auth:** sesión
+
+Preferencias por tipo de aviso.
+
+**Request (PUT)**
+```json
+{"saldo_bajo": {"activo": true, "umbral": 50}, "gasto_grande": {"activo": true, "umbral": 100},
+ "nuevos": {"activo": true}, "resumen_semanal": {"activo": true}, "nomina": {"activo": true},
+ "permiso": {"activo": true}, "presupuesto": {"activo": true}}
+```
+
+**Errores**
+| Código | Cuándo |
+|---|---|
+| 422 | Tipo desconocido o umbral negativo |
+
+### API-020 · GET /api/cron/tarde
+- **Prioridad:** Should
+- **Cubre:** RF-029, RF-003, RN-013
+- **Auth:** `Authorization: Bearer <CRON_SECRET>`
+
+Segundo cron diario de Vercel (17:00 UTC): sincroniza como `/api/cron/sync`, revisa dinero bajo y permisos que caducan y, los domingos, envía el resumen semanal. `/api/cron/sync` (mañana) también revisa dinero bajo, gastos grandes, movimientos nuevos y nómina.
+
+**Response 200**
+```json
+{"ok": true, "banco": {"nuevos": 4, "errores": []}, "avisos": ["nuevos", "saldo_bajo"]}
+```
+
+**Errores**
+| Código | Cuándo |
+|---|---|
+| 401 | Secreto ausente o incorrecto |
+| 404 | Sin `CRON_SECRET` configurado |
 
 ### Módulo: Núcleo
 

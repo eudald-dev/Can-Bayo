@@ -2,9 +2,9 @@
 doc: 03-arquitectura
 titulo: Arquitectura
 proyecto: App Vida · Casa y Gastos
-version: 0.2.0
+version: 0.3.0
 estado: borrador
-actualizado: 2026-12-15
+actualizado: 2026-12-22
 ---
 
 # Arquitectura
@@ -143,6 +143,7 @@ Can-Bayo/                 (repositorio; se puede renombrar a app-vida)
 | Spotify Web API | Control de música | OAuth (PKCE en servidor) con refresh token | Modo desarrollo: requiere Premium, 1 app, hasta 5 usuarios, endpoints limitados | Música «sin conexión»; resto sigue |
 | Web Push (navegador) | Avisos de presupuesto y fin de ciclo | VAPID ES256 (implementación propia) | Gratis | Aviso visible al abrir la app |
 | Supabase | Base de datos de producción | Cadena de conexión en `DATABASE_URL` | Free; pausa por inactividad | La app no funciona en prod; local sigue |
+| BCE (tipos de cambio de referencia) | Pasar a euros movimientos en otra moneda (RN-010) | Ninguna (ficheros públicos `eurofxref-hist-90d.xml` y `eurofxref-hist.zip`) | Gratis; solo se descargan datos públicos, nunca se envía nada del usuario | Se usa el último cambio guardado; sin ninguno, el movimiento queda «sin cambio» y fuera de las sumas |
 | Cron externo (Q-005) | Llamar a `/api/cron/casa` cada 5 min | Secreto compartido en cabecera | Gratis | Sin aviso de fin de ciclo; el estado se ve al abrir la app |
 
 ## Seguridad
@@ -164,7 +165,8 @@ Can-Bayo/                 (repositorio; se puede renombrar a app-vida)
 
 | Proceso | Dónde | Frecuencia | Qué hace |
 |---|---|---|---|
-| Sincronización bancaria | Vercel cron → `/api/cron/sync` | Diario 05:00 UTC | `sync_all()` + revisión de presupuestos |
+| Sincronización bancaria (mañana) | Vercel cron → `/api/cron/sync` | Diario 05:00 UTC | `sync_all()` (con recuperación de cuentas que falten, RN-012) + importes en euros (RN-010) + presupuestos y avisos (dinero bajo, gasto grande, nuevos, nómina) |
+| Sincronización y resúmenes (tarde) | Vercel cron → `/api/cron/tarde` (API-020) | Diario 17:00 UTC | `sync_all()` + dinero bajo + permisos que caducan + resumen semanal los domingos |
 | Sincronización local | `background_loop()` en el lifespan | Cada `AUTO_SYNC_HOURS` | Igual + copia SQLite diaria |
 | Vigilancia de ciclos | Cron externo → `/api/cron/casa` | Cada 5 min (Q-005) | Consulta aparatos en marcha; si pasan a `terminado`, envía push una sola vez |
 
