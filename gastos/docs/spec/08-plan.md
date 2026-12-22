@@ -330,7 +330,7 @@ Exportar los datos de producción (movimientos, categorías, reglas, presupuesto
 
 ### T-020 · Revolut completo: bolsillos con el mismo IBAN
 - **Fase:** F4
-- **Estado:** en curso
+- **Estado:** hecha
 - **Cubre:** RN-012, RF-002, RF-003, RNF-012
 - **Depende de:** T-001
 
@@ -340,13 +340,15 @@ Error encontrado: Revolut da el mismo IBAN a sus bolsillos (euros y florines) y 
 
 Código desplegado el 2026-12-22 (fusión por IBAN y moneda, recuperación en cada sincronización). Copia de Supabase descargada antes de tocar nada.
 
+Cerrado el 2026-12-22, tras la primera sincronización con el código nuevo (solo recuentos): la sesión de Revolut recuperó la cuenta en euros (y un bolsillo en libras, a 0) con su saldo y 117 movimientos del banco desde el 24/09/2026. Con copia previa, se completó el historial anterior desde el CSV local: 639 movimientos del 09/12/2025 al 19/09/2026 (606 automáticos, 27 pendientes, 6 asignados a mano), sin solapes con los del banco, sin `external_id` repetidos, todos con `amount_eur` y ninguno clasificado sin categoría. Una segunda pasada no inserta nada. Las categorías locales sin el mismo nombre van a la equivalente del mismo tipo (Traspasos entre cuentas → Entre mis cuentas, Bizum recibidos → Bizum y reembolsos, Cafés y panadería → Restaurantes y bares, Ocio y fiesta → Fiestas, Combustible → Transporte).
+
 **Criterios de hecho**
 - [x] Test: dos bolsillos con el mismo IBAN en una misma sesión quedan como dos cuentas
 - [x] Test: al reconectar, mismo IBAN y moneda se fusionan; distinta moneda no
 - [x] Test: una cuenta de la sesión que falta en la base de datos se recupera en la siguiente sincronización
 - [x] Copia de seguridad de Supabase descargada antes de tocar los datos reales
-- [ ] La cuenta de Revolut en euros aparece con sus movimientos y su saldo (comprobado solo con recuentos)
-- [ ] Historial anterior completado desde el CSV sin solapes ni duplicados (comprobado solo con recuentos)
+- [x] La cuenta de Revolut en euros aparece con sus movimientos y su saldo (comprobado solo con recuentos)
+- [x] Historial anterior completado desde el CSV sin solapes ni duplicados (comprobado solo con recuentos)
 
 ### T-021 · Todo en euros
 - **Fase:** F4
@@ -368,7 +370,7 @@ Hecho el 2026-12-22: `app/fx.py` (ficheros públicos del BCE: 90 días o histór
 
 ### T-022 · Mi dinero: saldo total unificado
 - **Fase:** F4
-- **Estado:** en curso
+- **Estado:** hecha
 - **Cubre:** RF-027, RN-011, HU-018, UI-016, UI-003, API-015, API-016
 - **Depende de:** T-020, T-021
 
@@ -378,15 +380,17 @@ Campos nuevos de `accounts` (04-modelo-datos), cálculo del saldo de cada cuenta
 
 Código hecho el 2026-12-22 (`dinero.py`, `/api/dinero`, `line-chart.ts`, `pages/dinero.ts`, tarjeta en el Resumen); falta comprobar el total con los saldos reales cuando se recupere Revolut en producción (T-020).
 
+Comprobado el 2026-12-22 tras sincronizar: «Tu dinero» (`dinero.totals`) es exactamente la suma de los saldos de Sabadell y Revolut en euros que da el banco; los bolsillos en florines y libras están a 0.
+
 **Criterios de hecho**
 - [x] Tests de RN-011: saldo del banco, saldo de referencia más movimientos posteriores, cuenta excluida, bolsillo en otra moneda, evolución hacia atrás y previsión
-- [ ] Tras sincronizar, «Tu dinero» es la suma de los saldos de Sabadell y Revolut que da el banco (HU-018 CA-1)
+- [x] Tras sincronizar, «Tu dinero» es la suma de los saldos de Sabadell y Revolut que da el banco (HU-018 CA-1)
 - [x] Mi dinero comprobada con capturas a 390 px en claro y oscuro
 - [x] Build sin superar los presupuestos de tamaño
 
 ### T-023 · Cifras por categoría y mes, revisadas
 - **Fase:** F4
-- **Estado:** en curso
+- **Estado:** hecha
 - **Cubre:** RNF-012, RN-003, RF-009, RF-010
 - **Depende de:** T-020, T-021
 
@@ -396,11 +400,13 @@ Tests de coherencia entre `/api/dashboard`, `/dashboard/mensual`, `/dashboard/ma
 
 Hecho el 2026-12-22: la auditoría (copia local de producción, solo recuentos) encontró 12 ingresos guardados como «Entre mis cuentas»: el banco pone al receptor (tú) como contraparte de lo que entra y `is_own_transfer` lo tomaba por un traspaso. Corregido en los dos sitios (`_map_transaction`: la contraparte de un ingreso es quien paga; `is_own_transfer`: en un ingreso tu nombre solo cuenta si va en el concepto) y, con el catálogo `2026-12-22`, se reclasifican solos al arrancar (simulado sobre la copia: 12 cambios, ninguno de lo asignado a mano). Las reglas se cargan una vez por lote (`classification_context`). Recargas: en Sabadell, todas como traspaso; en Revolut, los textos de Enable Banking del bolsillo en florines («Exchanged to/from») ya lo son y «Top-Up» está en el catálogo. Quedan para T-027: ver los textos reales de la cuenta en euros cuando se recupere y decidir con Eu 4 recargas a Revolut que asignó a mano a otras categorías (contarían doble cuando lleguen los movimientos de Revolut).
 
+Cerrado el 2026-12-22 con los datos reales de la cuenta en euros (solo recuentos): en Sabadell, los 384 movimientos que mencionan Revolut son traspaso (las 4 recargas asignadas a mano pasaron a «Entre mis cuentas» con el visto bueno de Eu); en Revolut, las entradas de esas recargas y los 25 textos de recarga del banco son traspaso. Los 14 «Payment from» de otras personas van a «Bizum y reembolsos» (ninguno lleva tu nombre). Sin anomalías pendientes.
+
 **Criterios de hecho**
 - [x] Test: para cada mes, la suma por categorías coincide con el total del mes en todos los endpoints (`/dashboard/mes` se añade al test en T-024)
 - [x] Test: un cargo en curso y su confirmación cuentan una sola vez
-- [ ] Recargas Sabadell → Revolut como traspaso en los dos lados (textos reales de Enable Banking)
-- [ ] Auditoría de los datos reales sin anomalías pendientes, anotada solo con recuentos
+- [x] Recargas Sabadell → Revolut como traspaso en los dos lados (textos reales de Enable Banking)
+- [x] Auditoría de los datos reales sin anomalías pendientes, anotada solo con recuentos
 
 ### T-024 · Informe visual del mes
 - **Fase:** F4
@@ -474,7 +480,7 @@ Tiempos medidos con Playwright sobre la versión compilada, servida por el backe
 
 ### T-027 · Pruebas completas y despliegue
 - **Fase:** F4
-- **Estado:** en curso
+- **Estado:** hecha
 - **Cubre:** RNF-011, RNF-012, RNF-006, RF-014
 - **Depende de:** T-020, T-021, T-022, T-023, T-024, T-025, T-026
 
@@ -489,11 +495,12 @@ Desplegado el 2026-12-22:
 - **Lo que falta.** La cuenta de Revolut en euros aún no está, porque no ha habido ninguna sincronización desde el arreglo de T-020. El historial del CSV se completará después con un script probado sobre una copia: 639 movimientos en la prueba, sin solapes, sin duplicados y sin repetir nada si se ejecuta dos veces.
 - **La app del móvil abría un despliegue antiguo.** Estaba instalada desde la URL fija de un despliegue de hace 7 días, y cada despliegue de Vercel sigue vivo en la suya. Esa versión sincronizó sin el arreglo de T-020 y, al arrancar, volvió a poner su catálogo (`2026-12-15`), con lo que deshizo T-023. Lo asignado a mano no cambió: mismos recuentos por categoría que la copia previa. Con el visto bueno de Eu se borraron los 10 despliegues antiguos y la app se instala desde la dirección de producción. Al arrancar de nuevo, el código actual volvió a poner `2026-12-22`. Además, `upgrade_catalog` ya no retrocede: solo trabaja si la versión guardada es una fecha anterior a la del código (`test_catalogo_nunca_retrocede`, 03-arquitectura · Entornos y despliegue).
 - **Las 4 recargas a Revolut asignadas a mano** a otras categorías pasaron a «Entre mis cuentas» con el visto bueno de Eu, con copia previa de producción. Se quedan como asignadas a mano.
+- **Cerrado el 2026-12-22.** La primera sincronización desde la app nueva recuperó Revolut en euros y se completó su historial (T-020); «Tu dinero» cuadra con el banco (T-022) y las recargas son traspaso en los dos lados (T-023). La contraseña de acceso se cambió en Vercel (variable secreta) y se volvió a desplegar; quedan solo el despliegue actual y el anterior. De T-025 queda la prueba del aviso en el móvil, que hace Eu.
 
 **Criterios de hecho**
 - [x] Todos los tests de backend en verde y build sin errores ni avisos
 - [x] Recorrido con Playwright por Resumen, Mi dinero, Mes a mes y Avisos sobre una copia local de los datos
 - [x] Desplegado con `npx vercel --prod` y `/api/health` sin nada pendiente de configurar
 - [x] Los dos cron diarios aparecen en Vercel
-- [ ] Tras sincronizar en producción (solo recuentos): cuenta de Revolut en euros recuperada, historial completado, recargas como traspaso en los dos lados y «Tu dinero» igual a los saldos del banco (cierra T-020, T-022 y T-023)
-- [ ] Spec validada y CHANGELOG 0.3.0 cerrado
+- [x] Tras sincronizar en producción (solo recuentos): cuenta de Revolut en euros recuperada, historial completado, recargas como traspaso en los dos lados y «Tu dinero» igual a los saldos del banco (cierra T-020, T-022 y T-023)
+- [x] Spec validada y CHANGELOG 0.3.0 cerrado
