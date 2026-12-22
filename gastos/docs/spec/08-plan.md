@@ -330,7 +330,7 @@ Exportar los datos de producción (movimientos, categorías, reglas, presupuesto
 
 ### T-020 · Revolut completo: bolsillos con el mismo IBAN
 - **Fase:** F4
-- **Estado:** pendiente
+- **Estado:** en curso
 - **Cubre:** RN-012, RF-002, RF-003, RNF-012
 - **Depende de:** T-001
 

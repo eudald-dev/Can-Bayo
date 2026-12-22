@@ -85,6 +85,65 @@ def test_reconectar_banco_no_duplica_movimientos(monkeypatch):
     assert eb.sync_account(s, accounts[0]) == 0
 
 
+def test_bolsillos_de_revolut_con_el_mismo_iban_son_cuentas_distintas(monkeypatch):
+    """RN-012: Revolut da el mismo IBAN a sus bolsillos. Antes, la fusión por IBAN borraba la
+    cuenta en euros al registrar la de florines."""
+    s = _mem()
+    monkeypatch.setattr(eb.client, "create_session", lambda code: {
+        "session_id": "rev", "aspsp": {"name": "Revolut", "country": "ES"},
+        "accounts": [
+            {"uid": "uid-eur", "account_id": {"iban": "LT00REV"}, "name": "Principal", "currency": "EUR"},
+            {"uid": "uid-huf", "account_id": {"iban": "LT00REV"}, "name": "Florines", "currency": "HUF"},
+        ]})
+    accounts = eb.register_session_accounts(s, "code")
+    assert sorted((a.id, a.currency) for a in accounts) == [("uid-eur", "EUR"), ("uid-huf", "HUF")]
+    assert s.get(db.Account, "uid-eur") is not None and s.get(db.Account, "uid-huf") is not None
+
+
+def test_reconectar_solo_fusiona_la_misma_moneda(monkeypatch):
+    s = _mem()
+    s.add(db.Requisition(id="old", reference="eb:old", institution_id="Revolut"))
+    s.add(db.Account(id="viejo-eur", requisition_id="old", iban="LT00REV", currency="EUR"))
+    s.add(db.Account(id="viejo-huf", requisition_id="old", iban="LT00REV", currency="HUF"))
+    s.add(db.Transaction(account_id="viejo-eur", external_id="E1", amount=-3.0, status="pendiente"))
+    s.add(db.Transaction(account_id="viejo-huf", external_id="H1", amount=-500.0, currency="HUF", status="pendiente"))
+    s.commit()
+    monkeypatch.setattr(eb.client, "create_session", lambda code: {
+        "session_id": "new", "aspsp": {"name": "Revolut", "country": "ES"},
+        "accounts": [{"uid": "nuevo-eur", "account_id": {"iban": "LT00REV"}, "name": "Principal", "currency": "EUR"}]})
+    eb.register_session_accounts(s, "code")
+    assert s.get(db.Account, "viejo-eur") is None  # misma moneda: se fusiona
+    assert s.query(db.Transaction).filter_by(external_id="E1").one().account_id == "nuevo-eur"
+    assert s.get(db.Account, "viejo-huf") is not None  # otro bolsillo: se queda
+    assert s.query(db.Transaction).filter_by(external_id="H1").one().account_id == "viejo-huf"
+
+
+def test_la_sincronizacion_recupera_las_cuentas_que_faltan(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    s = _mem()
+    s.add(db.Requisition(id="rev", reference="eb:rev", institution_id="Revolut", institution_name="Revolut",
+                         expires_at=datetime.now(timezone.utc) + timedelta(days=80)))
+    s.add(db.Account(id="uid-huf", requisition_id="rev", iban="LT00REV", currency="HUF"))
+    s.commit()
+    st = get_settings()
+    monkeypatch.setattr(st, "enable_application_id", "11111111-2222-3333-4444-555555555555")
+    monkeypatch.setattr(st, "enable_private_key", "clave-falsa")  # «configurado»; todo lo demás va simulado
+    monkeypatch.setattr(eb.client, "get_session", lambda sid: {"status": "AUTHORIZED", "accounts": ["uid-huf", "uid-eur"]})
+    monkeypatch.setattr(eb.client, "get_account_details", lambda uid: {
+        "uid": uid, "account_id": {"iban": "LT00REV"}, "name": "Principal", "currency": "EUR"})
+    monkeypatch.setattr(eb.client, "get_transactions", lambda uid, d, c=None, strategy=None: {"transactions": (
+        [_txn("R1", -4.5, desc="Super")] if uid == "uid-eur" else [])})
+    monkeypatch.setattr(eb.client, "get_account_balances", lambda uid: {"balances": [
+        {"balance_type": "ITAV", "balance_amount": {"amount": "4.06" if uid == "uid-eur" else "0", "currency": "EUR"}}]})
+    r = sync.sync_all(s)
+    assert r["recuperadas"] == 1 and r["errores"] == []
+    eur = s.get(db.Account, "uid-eur")
+    assert (eur.currency, eur.requisition_id, eur.balance) == ("EUR", "rev", 4.06)
+    assert s.query(db.Transaction).filter_by(account_id="uid-eur").count() == 1
+    assert sync.sync_all(s)["recuperadas"] == 0  # la segunda vez ya no falta nada
+
+
 def test_sincronizacion_automatica_y_copia(tmp_path, monkeypatch):
     calls = []
     st = get_settings()

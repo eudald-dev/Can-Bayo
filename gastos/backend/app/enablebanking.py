@@ -141,6 +141,10 @@ class EnableBankingClient:
     def create_session(self, code: str) -> dict:
         return self._post("/sessions", {"code": code})
 
+    def get_session(self, session_id: str) -> dict:
+        """Estado de una sesión ya autorizada y los uid de todas sus cuentas (`accounts`)."""
+        return self._get(f"/sessions/{session_id}")
+
     def get_account_details(self, account_uid: str) -> dict:
         return self._get(f"/accounts/{account_uid}/details")
 
@@ -375,34 +379,64 @@ def register_session_accounts(session: Session, code: str) -> list[db.Account]:
 
     accounts: list[db.Account] = []
     for acc in result.get("accounts", []):
-        uid = _account_uid(acc)
-        if not uid:
-            continue
-        detail = acc if isinstance(acc, dict) and len(acc) > 1 else {}
-        if not detail:
-            try:
-                detail = client.get_account_details(uid)
-            except EnableBankingError:
-                detail = {}
-        account = session.get(db.Account, uid)
-        if account is None:
-            account = db.Account(id=uid, requisition_id=req.id)
-            session.add(account)
-        account.requisition_id = req.id
-        account.iban = (detail.get("account_id") or {}).get("iban") or account.iban or ""
-        _merge_previous_account(session, account)
-        account.name = detail.get("name") or detail.get("product") or account.name or "Cuenta"
-        account.currency = detail.get("currency") or account.currency or "EUR"
-        account.institution_name = bank_name
-        accounts.append(account)
+        account = _save_account(session, req, acc, bank_name)
+        if account is not None:
+            accounts.append(account)
     session.commit()
     return accounts
 
 
+def _save_account(session: Session, req: db.Requisition, acc, bank_name: str) -> db.Account | None:
+    """Guarda (o actualiza) una cuenta de una sesión. `acc` es el uid o el objeto del banco."""
+    uid = _account_uid(acc)
+    if not uid:
+        return None
+    detail = acc if isinstance(acc, dict) and len(acc) > 1 else {}
+    if not detail:
+        try:
+            detail = client.get_account_details(uid)
+        except EnableBankingError:
+            detail = {}
+    account = session.get(db.Account, uid)
+    if account is None:
+        account = db.Account(id=uid, requisition_id=req.id)
+        session.add(account)
+    account.requisition_id = req.id
+    account.iban = (detail.get("account_id") or {}).get("iban") or account.iban or ""
+    # La moneda antes de fusionar: Revolut da el mismo IBAN a sus bolsillos (EUR, HUF…), que
+    # son cuentas distintas (RN-012).
+    account.currency = detail.get("currency") or account.currency or "EUR"
+    _merge_previous_account(session, account)
+    account.name = detail.get("name") or detail.get("product") or account.name or "Cuenta"
+    account.institution_name = bank_name
+    return account
+
+
+def recover_session_accounts(session: Session, req: db.Requisition) -> list[db.Account]:
+    """Cuentas de una sesión vigente que faltan en la base de datos (p. ej. la de euros de
+    Revolut que borró la fusión antigua por IBAN): se vuelven a dar de alta sin pedir permiso
+    al banco otra vez. `GET /sessions/{id}` devuelve los uid de todas sus cuentas."""
+    data = client.get_session(req.id)
+    if str(data.get("status", "AUTHORIZED")).upper() not in ("AUTHORIZED", ""):
+        return []
+    known = {a for (a,) in session.query(db.Account.id)}
+    nuevas = []
+    for uid in data.get("accounts") or []:
+        uid = _account_uid(uid)
+        if uid and uid not in known:
+            account = _save_account(session, req, uid, req.institution_name or "Banco")
+            if account is not None:
+                nuevas.append(account)
+    session.commit()
+    return nuevas
+
+
 def _merge_previous_account(session: Session, account: db.Account) -> None:
     """Al reconectar un banco (el permiso caduca a los ~90 días) la cuenta puede llegar
-    con un uid nuevo. Si ya teníamos otra cuenta de Enable Banking con el mismo IBAN,
-    sus movimientos pasan a la nueva y la vieja se borra: así no se duplica nada."""
+    con un uid nuevo. Si ya teníamos una cuenta de Enable Banking de OTRA conexión con el
+    mismo IBAN y la misma moneda, sus movimientos pasan a la nueva y la vieja se borra: así
+    no se duplica nada. Nunca entre cuentas de la misma sesión ni de distinta moneda: los
+    bolsillos de Revolut comparten IBAN y son cuentas distintas (RN-012)."""
     if not account.iban:
         return
     session.flush()
@@ -411,7 +445,9 @@ def _merge_previous_account(session: Session, account: db.Account) -> None:
         .join(db.Requisition, db.Account.requisition_id == db.Requisition.id)
         .filter(
             db.Account.iban == account.iban,
+            db.Account.currency == (account.currency or "EUR"),
             db.Account.id != account.id,
+            db.Account.requisition_id != account.requisition_id,
             db.Requisition.reference.like(f"{EB_REF_PREFIX}%"),
         )
         .all()

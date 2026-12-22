@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from . import backup, budgets
 from . import enablebanking as eb
 from .config import get_settings
+from . import database as db
 from .database import SessionLocal
 
 settings = get_settings()
@@ -33,6 +34,7 @@ def sync_all(session: Session, min_minutes: float = 0) -> dict:
     errors = []
     skipped = 0
     now = datetime.now(timezone.utc)
+    recovered = recover_accounts(session, errors, now)
     # Solo las cuentas que vienen de Enable Banking (no CSV, demo ni GoCardless).
     for acc in eb.enable_banking_accounts(session):
         last = acc.last_synced_at
@@ -48,7 +50,29 @@ def sync_all(session: Session, min_minutes: float = 0) -> dict:
             errors.append({"account": acc.id, "error": str(e)})
     if total_new:
         budgets.check_in_background()  # avisa si lo nuevo te pasa de algún límite
-    return {"nuevos": total_new, "errores": errors, "omitidas": skipped}
+    return {"nuevos": total_new, "errores": errors, "omitidas": skipped, "recuperadas": recovered}
+
+
+def recover_accounts(session: Session, errors: list, now: datetime | None = None) -> int:
+    """Antes de sincronizar, da de alta las cuentas de las sesiones vigentes que falten (RN-012).
+    Un fallo aquí no impide sincronizar el resto."""
+    now = now or datetime.now(timezone.utc)
+    recovered = 0
+    if not settings.enable_configured:
+        return 0
+    reqs = session.query(db.Requisition).filter(db.Requisition.reference.like(f"{eb.EB_REF_PREFIX}%")).all()
+    for req in reqs:
+        expires = req.expires_at
+        if expires is not None and expires.tzinfo is None:
+            expires = expires.replace(tzinfo=timezone.utc)
+        if expires is not None and expires < now:
+            continue
+        try:
+            recovered += len(eb.recover_session_accounts(session, req))
+        except eb.EnableBankingError as e:
+            session.rollback()
+            errors.append({"account": f"sesión {req.id[:8]}", "error": str(e)})
+    return recovered
 
 
 def run_due_tasks(now: float | None = None) -> dict:
