@@ -135,11 +135,11 @@ def test_la_sincronizacion_recupera_las_cuentas_que_faltan(monkeypatch):
     monkeypatch.setattr(eb.client, "get_transactions", lambda uid, d, c=None, strategy=None: {"transactions": (
         [_txn("R1", -4.5, desc="Super")] if uid == "uid-eur" else [])})
     monkeypatch.setattr(eb.client, "get_account_balances", lambda uid: {"balances": [
-        {"balance_type": "ITAV", "balance_amount": {"amount": "4.06" if uid == "uid-eur" else "0", "currency": "EUR"}}]})
+        {"balance_type": "ITAV", "balance_amount": {"amount": "35.25" if uid == "uid-eur" else "0", "currency": "EUR"}}]})
     r = sync.sync_all(s)
     assert r["recuperadas"] == 1 and r["errores"] == []
     eur = s.get(db.Account, "uid-eur")
-    assert (eur.currency, eur.requisition_id, eur.balance) == ("EUR", "rev", 4.06)
+    assert (eur.currency, eur.requisition_id, eur.balance) == ("EUR", "rev", 35.25)
     assert s.query(db.Transaction).filter_by(account_id="uid-eur").count() == 1
     assert sync.sync_all(s)["recuperadas"] == 0  # la segunda vez ya no falta nada
 

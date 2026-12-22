@@ -464,7 +464,7 @@ El sistema deberá registrar cada orden enviada (aparato, acción, origen: app, 
 **Como** Eu **quiero** ver en una sola cifra el dinero de Sabadell y Revolut **para** saber con cuánto cuento hasta la nómina.
 
 **Criterios de aceptación**
-- **CA-1** Dado Sabadell con 4,07 € y Revolut con 4,06 € según el banco, Cuando abro el Resumen, Entonces veo «Tu dinero · 8,13 €» y, al tocarlo, el desglose por cuenta con la hora de cada saldo.
+- **CA-1** Dado Sabadell con 120,50 € y Revolut con 35,25 € según el banco, Cuando abro el Resumen, Entonces veo «Tu dinero · 155,75 €» y, al tocarlo, el desglose por cuenta con la hora de cada saldo.
 - **CA-2** Dado un bolsillo de Revolut en florines, Cuando se suma al total, Entonces cuenta convertido a euros (RN-010).
 - **CA-3** Dado una cuenta sin conexión con saldo de referencia de 100 € el día 10, Cuando entra un gasto de 20 € con fecha 12, Entonces esa cuenta muestra 80 €.
 - **CA-4** Dado el historial de movimientos, Cuando abro Mi dinero, Entonces veo la evolución de los últimos 12 meses y la previsión a fin de mes.

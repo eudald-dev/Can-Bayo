@@ -326,7 +326,7 @@ Exportar los datos de producción (movimientos, categorías, reglas, presupuesto
 
 ## F4 · Mi dinero y Gastos 2.0
 
-> Pedido por el usuario el 2026-12-22: mejor carga inicial con animación, visualización de gastos por mes mucho mejor, avisos en el móvil, cálculo por categoría y mes, y ver el dinero total unificando Sabadell (4,07 €) y Revolut (4,06 €). Al terminar y probarlo todo, desplegar. Se hacen en este orden, una a una. Las comprobaciones con los datos reales de Revolut (T-020, T-022 y T-023) se cierran tras desplegar, en T-027: dependen de que la sincronización recupere la cuenta en euros.
+> Pedido por el usuario el 2026-12-22: mejor carga inicial con animación, visualización de gastos por mes mucho mejor, avisos en el móvil, cálculo por categoría y mes, y ver el dinero total unificando Sabadell y Revolut. Al terminar y probarlo todo, desplegar. Se hacen en este orden, una a una. Las comprobaciones con los datos reales de Revolut (T-020, T-022 y T-023) se cierran tras desplegar, en T-027: dependen de que la sincronización recupere la cuenta en euros.
 
 ### T-020 · Revolut completo: bolsillos con el mismo IBAN
 - **Fase:** F4
@@ -380,7 +380,7 @@ Código hecho el 2026-12-22 (`dinero.py`, `/api/dinero`, `line-chart.ts`, `pages
 
 **Criterios de hecho**
 - [x] Tests de RN-011: saldo del banco, saldo de referencia más movimientos posteriores, cuenta excluida, bolsillo en otra moneda, evolución hacia atrás y previsión
-- [ ] Tras sincronizar, «Tu dinero» es la suma de los saldos de Sabadell y Revolut que da el banco (HU-018 CA-1: hoy, 4,07 € + 4,06 € = 8,13 €)
+- [ ] Tras sincronizar, «Tu dinero» es la suma de los saldos de Sabadell y Revolut que da el banco (HU-018 CA-1)
 - [x] Mi dinero comprobada con capturas a 390 px en claro y oscuro
 - [x] Build sin superar los presupuestos de tamaño
 

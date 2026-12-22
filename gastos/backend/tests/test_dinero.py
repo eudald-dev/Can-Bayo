@@ -46,13 +46,13 @@ def add(s, ext, acc, d, amount, cat_name=None, currency="EUR"):
 
 
 def test_tu_dinero_suma_sabadell_y_revolut():
-    """HU-018 CA-1: Sabadell 4,07 € + Revolut 4,06 € = 8,13 € (el bolsillo en florines, a 0)."""
+    """HU-018 CA-1: Sabadell 120,50 € + Revolut 35,25 € = 155,75 € (el bolsillo en florines, a 0)."""
     s = make_session()
-    bank_account(s, "s1", "sab", 4.07)
-    bank_account(s, "r-eur", "rev", 4.06)
+    bank_account(s, "s1", "sab", 120.50)
+    bank_account(s, "r-eur", "rev", 35.25)
     bank_account(s, "r-huf", "rev", 0.0, currency="HUF")
     r = dinero.summary(s, today=HOY)
-    assert r["total"] == 8.13
+    assert r["total"] == 155.75
     nombres = {c["id"]: c["nombre"] for c in r["cuentas"]}
     assert nombres == {"s1": "Sabadell", "r-eur": "Revolut", "r-huf": "Revolut · HUF"}
     assert all(c["fuente"] == "banco" and c["fecha"].startswith("2026-12-22T15:00") for c in r["cuentas"])
@@ -133,11 +133,11 @@ def test_api_mi_dinero_y_saldo_de_referencia(monkeypatch):
                 s.add(db.Requisition(id="manual-import", reference="manual-import", institution_id="CSV"))
             s.merge(db.Account(id="api-csv", requisition_id="manual-import", institution_name="Revolut"))
             s.commit()
-        r = c.patch("/api/dinero/cuentas/api-csv", json={"alias": "Revolut", "saldo_referencia": 4.06,
+        r = c.patch("/api/dinero/cuentas/api-csv", json={"alias": "Revolut", "saldo_referencia": 35.25,
                                                          "fecha_referencia": "2026-12-01"})
         assert r.status_code == 200
         cuenta = next(x for x in r.json()["cuentas"] if x["id"] == "api-csv")
-        assert (cuenta["nombre"], cuenta["fuente"], cuenta["saldo_referencia"]) == ("Revolut", "manual", 4.06)
+        assert (cuenta["nombre"], cuenta["fuente"], cuenta["saldo_referencia"]) == ("Revolut", "manual", 35.25)
         futura = (date.today() + timedelta(days=3)).isoformat()
         assert c.patch("/api/dinero/cuentas/api-csv", json={"saldo_referencia": 1, "fecha_referencia": futura}).status_code == 422
         assert c.patch("/api/dinero/cuentas/no-existe", json={"alias": "x"}).status_code == 404

@@ -53,9 +53,9 @@ Dinero total, desglose por cuenta, evolución diaria de los últimos 12 meses y 
 
 **Response 200**
 ```json
-{"total": 8.13, "actualizado": "2026-12-22T15:02:11Z",
+{"total": 155.75, "actualizado": "2026-12-22T15:02:11Z",
  "cuentas": [{"id": "f249…", "nombre": "Sabadell", "banco": "Banco de Sabadell", "moneda": "EUR",
-              "saldo": 4.07, "saldo_moneda": 4.07, "fuente": "banco", "fecha": "2026-12-22T15:02:11Z",
+              "saldo": 120.5, "saldo_moneda": 120.5, "fuente": "banco", "fecha": "2026-12-22T15:02:11Z",
               "incluida": true, "conectada": true, "ultimo_movimiento": "2026-12-22"}],
  "historia": [{"dia": "2025-12-23", "total": 312.40}],
  "prevision": {"fin_mes": -120.0, "gasto_restante": 380.0, "ingresos_esperados": 2140.0, "con_nomina": 2020.0,
@@ -78,7 +78,7 @@ Cambia el alias, si la cuenta cuenta en el total y su saldo de referencia.
 
 **Request**
 ```json
-{"alias": "Revolut", "incluida": true, "saldo_referencia": 4.06, "fecha_referencia": "2026-12-22"}
+{"alias": "Revolut", "incluida": true, "saldo_referencia": 35.25, "fecha_referencia": "2026-12-22"}
 ```
 `saldo_referencia: null` borra el saldo de referencia.
 

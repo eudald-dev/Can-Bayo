@@ -250,7 +250,7 @@ export class DineroPage {
     const body: Record<string, unknown> = { alias: f.alias.trim(), incluida: f.incluida };
     if (!c.conectada && f.saldo.trim() !== '') {
       const n = Number(f.saldo.replace(/\./g, '').replace(',', '.'));
-      if (!Number.isFinite(n)) { this.store.toast('Escribe el saldo como número, p. ej. 4,06'); return; }
+      if (!Number.isFinite(n)) { this.store.toast('Escribe el saldo como número, p. ej. 35,25'); return; }
       body['saldo_referencia'] = n;
       body['fecha_referencia'] = f.fecha || this.hoy;
     }
