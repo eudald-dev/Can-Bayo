@@ -25,7 +25,7 @@
 | RF-014 | Instalación como app (PWA) | Must | HU-007 | UI-009 | — | T-005, T-009, T-027 | 🟡 en curso |
 | RF-015 | APK instalable | Could | HU-008 | — | — | T-017 | ⏳ pendiente |
 | RF-016 | Modo panel para la tablet | Should | HU-009 | UI-009, UI-014 | — | T-009, T-014 | 🟡 en curso |
-| RF-030 | Arranque con animación | Should | HU-021 | UI-018 | — | T-026 | ⏳ pendiente |
+| RF-030 | Arranque con animación | Should | HU-021 | UI-018 | — | T-026 | ✅ hecho |
 | RF-017 | Conectar cuentas de fabricantes y servicios | Must | HU-010 | UI-009, UI-010 | API-004, API-005, API-006, API-007 | T-006, T-008, T-009, T-010, T-012 | ⛔ bloqueado |
 | RF-018 | Lista de aparatos con su estado | Must | HU-010 | UI-009, UI-010 | API-001, API-002 | T-007, T-008, T-009 | ✅ hecho |
 | RF-019 | Lavadora: programa e inicio | Must | HU-011 | UI-010, UI-011 | API-002, API-003 | T-007, T-008, T-010 | ⛔ bloqueado |
@@ -43,7 +43,7 @@
 |---|---|---|---|
 | RNF-001 | Coste cero de infraestructura | T-003 | 🟡 en curso |
 | RNF-002 | Respuesta de las órdenes | — | ⚪ sin tareas |
-| RNF-003 | Arranque y fluidez | T-026 | ⏳ pendiente |
+| RNF-003 | Arranque y fluidez | T-026 | ✅ hecho |
 | RNF-004 | Degradación por partes | T-007 | ✅ hecho |
 | RNF-005 | Copias de seguridad | T-019 | ⏳ pendiente |
 | RNF-006 | Seguridad de acceso y secretos | T-003, T-006, T-027 | 🟡 en curso |
@@ -56,7 +56,7 @@
 
 ## Progreso del plan
 
-- Tareas: 27 · hechas: 9 · progreso: 33.3 %
+- Tareas: 27 · hechas: 10 · progreso: 37.0 %
 - En curso: T-002, T-003, T-005, T-014, T-020, T-022, T-023, T-025
-- Siguiente: T-026 · Arranque con animación
+- Siguiente: —
 

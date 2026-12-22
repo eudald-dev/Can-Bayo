@@ -302,8 +302,8 @@ Ya implementadas; se documentan para trazabilidad. Detalle de diseño en `gastos
 - **Ruta:** — (en `index.html`, antes de Angular)
 - **Roles:** todos
 
-**Contenido:** fondo del tema (claro u oscuro, según el ajuste guardado o el sistema), icono de la app que se dibuja y se asienta (≈ 700 ms) y una barra fina de progreso indeterminado. Sin textos que cambien.
-**Comportamiento:** se ve antes de cargar el JavaScript; Angular la retira con un fundido (≈ 250 ms) en cuanto la primera pantalla pinta datos (de caché o del servidor) o, como mucho, a los 4 s. Con `prefers-reduced-motion`, icono fijo y fundido instantáneo.
+**Contenido:** fondo del tema (claro u oscuro, según el ajuste guardado o el sistema), icono de la app que se dibuja y se asienta (≈ 700 ms) y una barra fina de progreso indeterminado que solo aparece si la carga pasa de 0,8 s. Sin textos que cambien.
+**Comportamiento:** se ve antes de cargar el JavaScript. Angular la retira con un fundido (≈ 250 ms) en cuanto la primera pantalla pinta datos de caché o del servidor. El Resumen avisa al pintar sus datos y cualquier otra pantalla al pintarse. Nunca se retira antes de que el icono acabe de dibujarse, y como mucho a los 4 s. Detrás de ella las entradas de la pantalla esperan y empiezan mientras se funde: el Resumen entra por secciones (UI-003) y su cifra principal cuenta. Con `prefers-reduced-motion`, icono fijo, sin barra y fundido instantáneo, en cuanto hay datos.
 
 ## Componentes compartidos
 

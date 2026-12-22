@@ -171,6 +171,11 @@ Tras cambios en el frontend, **compila**: `cd gastos/frontend && npm run build`.
   abrir la app; `store.forget()` al cerrar sesión. Tras cualquier cambio, `store.invalidate()`.
 - **Service worker** (`ngsw-config.json`, solo en la versión compilada): arranque instantáneo,
   API con estrategia `freshness` (sin red, lo último conocido) y aviso «Versión nueva · Recargar».
+- **Pantalla de arranque** (UI-018): en línea en `index.html` (CSS y script), con un tope de 4 s y
+  sin irse antes de que el icono acabe de dibujarse. `splash.ts` → `splashDone()`: la llama el
+  Resumen al pintar datos y `app.ts` en cualquier otra ruta. Las clases `boot` y `first` de
+  `<html>` pausan las entradas y dan la del Resumen por secciones (`styles.scss`). `app-money`
+  cuenta cuando se retira. Si se cambia el icono, cambia también la copia de `index.html`.
 - **Refrescar:** deslizar hacia abajo (móvil) o botón ↻ → `store.refreshAll()` sincroniza el
   banco y sube `store.refreshTick`; las páginas recargan con
   `effect(() => { store.refreshTick(); untracked(() => this.load()); })`.

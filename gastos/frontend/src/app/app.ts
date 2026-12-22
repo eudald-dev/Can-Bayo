@@ -2,6 +2,8 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -24,6 +26,7 @@ import { IconComponent, IconName } from './icon';
 import { StoreService, timeAgo } from './store.service';
 import { ClassifyPromptComponent } from './classify-prompt';
 import { AvisosService } from './avisos.service';
+import { splashDone } from './splash';
 
 interface NavItem { path: string; label: string; icon: IconName; exact?: boolean; badge?: boolean; }
 
@@ -123,6 +126,7 @@ export class App {
   avisos = inject(AvisosService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
+  private injector = inject(Injector);
 
   private mainEl = viewChild.required<ElementRef<HTMLElement>>('main');
   private ptrEl = viewChild<ElementRef<HTMLElement>>('ptr');
@@ -172,6 +176,9 @@ export class App {
       this.title.set(title);
       document.title = `${title} · Mis Gastos`;
       this.now.set(Date.now());
+      // Pantalla de arranque (UI-018): el Resumen la retira al pintar sus datos; cualquier otra
+      // pantalla (también el login al que redirige la guarda) en cuanto se pinta.
+      if (url.split(/[?#]/)[0] !== '/') afterNextRender(splashDone, { injector: this.injector });
       if (!this.bare() && this.auth.hasAccess()) {
         this.store.refreshPending();
         this.store.loadCategories();

@@ -1,5 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { eur } from './eur.pipe';
+import { booting, splashGone } from './splash';
 
 const PARTS = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' as unknown as boolean });
 const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -27,9 +28,10 @@ export class MoneyComponent {
 
   private shown = signal(0);
   private raf = 0;
+  private destroyed = false;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => cancelAnimationFrame(this.raf));
+    inject(DestroyRef).onDestroy(() => { this.destroyed = true; cancelAnimationFrame(this.raf); });
     effect(() => {
       const to = this.value() ?? 0;
       const anim = this.animate();
@@ -41,6 +43,11 @@ export class MoneyComponent {
     cancelAnimationFrame(this.raf);
     const from = this.shown();
     if (!anim || reduced() || Math.abs(to - from) < 0.005) { this.shown.set(to); return; }
+    // Detrás de la pantalla de arranque no se vería: cuenta cuando se retire (UI-018).
+    if (booting()) {
+      splashGone.then(() => { if (!this.destroyed) this.tween(this.value() ?? 0, this.animate()); });
+      return;
+    }
     const dur = 700, t0 = performance.now();
     const step = (t: number) => {
       const k = Math.min(1, (t - t0) / dur);

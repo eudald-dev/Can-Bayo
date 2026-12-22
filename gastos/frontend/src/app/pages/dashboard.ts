@@ -1,6 +1,6 @@
 import { CatIconComponent } from '../cat-icon';
 import { merchantName, initial } from '../merchant';
-import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../api.service';
 import { Budgets, Consent, Dashboard, DashboardCategory, Dinero, MesInforme, MonthTotal, Transaction } from '../models';
@@ -14,6 +14,7 @@ import { MoneyComponent } from '../money';
 import { MonthChartComponent } from '../month-chart';
 import { DonutChartComponent } from '../donut-chart';
 import { PERIODS, Period, periodLabel, periodRange, prevLabel } from '../period';
+import { splashDone } from '../splash';
 import { StoreService, dayLabel, isoDate, longDate, monogram, monthName, timeAgo } from '../store.service';
 
 @Component({
@@ -457,6 +458,8 @@ export class DashboardPage {
       this.store.refreshTick();
       untracked(() => this.load());
     });
+    // En cuanto hay datos pintados (de caché o del servidor), fuera la pantalla de arranque (UI-018).
+    afterRenderEffect(() => { if (this.data()) splashDone(); });
   }
 
   navLabel = computed(() => this.view() === 'año'

@@ -304,6 +304,23 @@ dialog.sheet[open]::backdrop { background: var(--scrim); }
 .card, .list, .alert, .skeleton { transition: opacity var(--dur-fast) var(--ease-out); }
 @starting-style { .card, .list, .alert { opacity: 0; } }
 
+/* Arranque (UI-018). Detrás de la pantalla de arranque (index.html) las entradas esperan en su
+   primer fotograma y las barras, vacías; empiezan cuando se retira, mientras se funde. La
+   primera vez el Resumen entra por secciones (UI-003); al refrescar o volver a él, no. */
+:root.boot .page, :root.boot .page * { animation-play-state: paused; }
+:root.boot .bar > span { transform: scaleX(0); }
+:root.boot app-donut-chart path { stroke-dashoffset: 100; }
+:root.first app-dashboard .page > .cols { animation-duration: 0s; animation-delay: 0s; }
+/* Sin el atajo «animation»: pondría animation-play-state en running y se saltaría la pausa de arriba */
+:root.first app-dashboard :is(.col-left, .col-right) > * {
+  animation-name: rise; animation-duration: var(--dur-base); animation-timing-function: var(--ease-out);
+  animation-fill-mode: both; animation-delay: calc(var(--stagger) * 2); }
+:root.first app-dashboard :is(.col-left, .col-right) > :nth-child(2) { animation-delay: calc(var(--stagger) * 3); }
+:root.first app-dashboard :is(.col-left, .col-right) > :nth-child(3) { animation-delay: calc(var(--stagger) * 4); }
+:root.first app-dashboard :is(.col-left, .col-right) > :nth-child(4) { animation-delay: calc(var(--stagger) * 5); }
+:root.first app-dashboard :is(.col-left, .col-right) > :nth-child(5) { animation-delay: calc(var(--stagger) * 6); }
+:root.first app-dashboard :is(.col-left, .col-right) > :nth-child(n+6) { animation-delay: calc(var(--stagger) * 7); }
+
 /* ---------- Escritorio ---------- */
 @media (min-width: 900px) {
   :root { --fs-title: 40px; }

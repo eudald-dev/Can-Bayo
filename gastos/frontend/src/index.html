@@ -30,7 +30,48 @@
         document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { m.setAttribute('content', c); });
       }
     } catch (e) {}
+    // Arranque (UI-018): mientras se ve la pantalla de arranque, las entradas de la app esperan
+    // (boot) y la primera vez el Resumen entra por secciones (first). Ver styles.scss.
+    document.documentElement.classList.add('boot', 'first');
   </script>
+  <style>
+    /* Pantalla de arranque (UI-018). En línea para verse antes de que cargue el JavaScript.
+       Solo se animan transform y opacity: van por la GPU y siguen fluidas mientras el
+       navegador carga y arranca la app. */
+    #splash { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-items: center;
+              background: #f2f3f6; transition: opacity .25s cubic-bezier(.4, 0, .2, 1); }
+    #splash.out { opacity: 0; pointer-events: none; }
+    .sp-icon { position: relative; width: 96px; height: 96px; animation: sp-in .45s cubic-bezier(.19, 1, .22, 1) both; }
+    .sp-icon svg { display: block; width: 100%; height: 100%; }
+    /* El trazo se dibuja de izquierda a derecha: lo tapa una pieza del mismo azul que se recoge hacia la derecha */
+    .sp-wipe { position: absolute; left: 14%; top: 35%; width: 69%; height: 36.5%; transform-origin: 100% 50%;
+               background: linear-gradient(90deg, rgb(37 99 235 / 0), #2563eb 10%);
+               animation: sp-draw .5s cubic-bezier(.65, .05, 0, 1) .15s both; }
+    /* Barra de progreso fina: solo aparece si la carga pasa de 0,8 s */
+    .sp-bar { position: absolute; top: calc(50% + 84px); left: 50%; width: 96px; height: 3px; margin-left: -48px;
+              border-radius: 2px; overflow: hidden; background: rgb(15 17 21 / .08); opacity: 0; animation: sp-show .3s ease .8s forwards; }
+    .sp-bar i { display: block; width: 40%; height: 100%; border-radius: inherit; background: #2563eb;
+                animation: sp-run 1.1s cubic-bezier(.65, .05, 0, 1) infinite; }
+    :root[data-theme="dark"] #splash { background: #0b0d12; }
+    :root[data-theme="dark"] .sp-bar { background: rgb(236 238 243 / .1); }
+    :root[data-theme="dark"] .sp-bar i { background: #5b8cff; }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) #splash { background: #0b0d12; }
+      :root:not([data-theme="light"]) .sp-bar { background: rgb(236 238 243 / .1); }
+      :root:not([data-theme="light"]) .sp-bar i { background: #5b8cff; }
+    }
+    @keyframes sp-in { from { opacity: 0; transform: scale(.88); } }
+    @keyframes sp-draw { to { transform: scaleX(0); } }
+    @keyframes sp-show { to { opacity: 1; } }
+    @keyframes sp-run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+    /* Reducir movimiento: icono fijo, sin barra que se mueva y fundido instantáneo */
+    @media (prefers-reduced-motion: reduce) {
+      .sp-icon { animation: none; }
+      .sp-wipe, .sp-bar { display: none; }
+      #splash { transition: none; }
+    }
+  </style>
+  <noscript><style>#splash { display: none; }</style></noscript>
   <script>
     // Chrome avisa una sola vez, al cargar, de que la app se puede instalar: se guarda el aviso
     // para el botón «Instalar app» de Ajustes (InstallService), aunque Angular aún no haya arrancado.
@@ -42,6 +83,44 @@
   </script>
 </head>
 <body>
+  <div id="splash" aria-hidden="true">
+    <div class="sp-icon">
+      <svg viewBox="0 0 512 512" width="96" height="96">
+        <rect width="512" height="512" rx="116" fill="#2563eb" />
+        <path d="M120 340 L210 250 L282 322 L392 212 M310 206 H398 V294" fill="none" stroke="#fff"
+              stroke-width="40" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <i class="sp-wipe"></i>
+    </div>
+    <div class="sp-bar"><i></i></div>
+  </div>
+  <script>
+    // La app llama a __splash() en cuanto la primera pantalla pinta datos (splash.ts). La
+    // pantalla se retira entonces, pero no antes de que el icono termine de dibujarse
+    // (≈ 700 ms), y como mucho a los 4 s pase lo que pase.
+    (function () {
+      var root = document.documentElement, el = document.getElementById('splash');
+      var ready = false, gone = false, drawn = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      function out() {
+        if (gone) return;
+        gone = true;
+        performance.mark('splash-out', { detail: ready ? 'datos' : 'tope' });
+        root.classList.remove('boot');
+        dispatchEvent(new Event('splashout'));
+        el.classList.add('out');
+        setTimeout(function () { el.remove(); }, 400);
+        setTimeout(function () { root.classList.remove('first'); }, 1500);
+      }
+      window.__splash = function () {
+        if (ready) return;
+        ready = true;
+        performance.mark('app-datos');
+        if (drawn) out();
+      };
+      setTimeout(function () { drawn = true; if (ready) out(); }, 700);
+      setTimeout(out, 4000);
+    })();
+  </script>
   <app-root></app-root>
   <noscript>Mis Gastos necesita JavaScript.</noscript>
 </body>

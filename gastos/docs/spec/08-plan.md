@@ -441,18 +441,36 @@ Código hecho el 2026-12-22: centro de avisos (`notifications`, único por hecho
 
 ### T-026 · Arranque con animación
 - **Fase:** F4
-- **Estado:** pendiente
+- **Estado:** hecha
 - **Cubre:** RF-030, RNF-003, HU-021, UI-018
 - **Depende de:** T-001
 
 Pantalla de arranque en `index.html` (HTML y CSS en línea) que Angular retira al pintar datos; entrada escalonada del Resumen solo en la primera carga; peticiones del Resumen en paralelo.
 
-**Archivos / áreas:** `frontend/src/index.html`, `app.ts`, `pages/dashboard.ts`, `store.service.ts`.
+**Archivos / áreas:** `frontend/src/index.html`, `splash.ts` (nuevo), `app.ts`, `pages/dashboard.ts`, `money.ts`, `styles.scss`. `store.service.ts` no ha hecho falta: la caché persistente ya guardaba lo que pinta el Resumen, y sus siete peticiones ya salían a la vez en `load()`.
+
+Hecho el 2026-12-22. El icono se dibuja solo con `transform` y `opacity`, así que va por la GPU y no se para mientras el navegador carga el JavaScript. Mientras se ve el arranque, las entradas esperan en su primer fotograma (clase `boot` en `<html>`). Al retirarse, el Resumen entra por secciones (clase `first`, solo esa vez), las barras crecen y la cifra principal cuenta.
+
+Tiempos medidos con Playwright sobre la versión compilada, servida por el backend local con una copia de los datos, a 390 px:
+
+| Escenario | Arranque visible (FCP) | Datos pintados | Se retira |
+|---|---|---|---|
+| Primera vez, sin caché | 44 ms | 225 ms | 712 ms |
+| App instalada (service worker y caché) | 88 ms | 112 ms | 711 ms |
+| App instalada, 4G lento y CPU ×4 | 432 ms | 674 ms | 951 ms |
+| Primera vez, 4G lento y CPU ×4 | 804 ms | 3,4 s | 3,4 s |
+| Reducir movimiento, app instalada | 28 ms | 114 ms | 114 ms, sin animación |
+
+- «Se retira» es el inicio del fundido de 250 ms. Antes de los ~700 ms se espera a que el icono acabe de dibujarse.
+- En los cinco escenarios las entradas del Resumen están en 0 ms cuando se retira: no se gastan detrás.
+- Con el JavaScript bloqueado se retira sola a los 4,0 s.
+- Abriendo directamente Movimientos, Avisos, Mi dinero, Mes a mes o el login también se retira (≈ 715 ms), sin errores en la consola.
+- El caso «primera vez con 4G» lo frena el backend local, que no comprime: baja 411 kB de JavaScript en vez de los ~119 kB comprimidos que sirve Vercel.
 
 **Criterios de hecho**
-- [ ] La pantalla de arranque se ve antes de cargar el JavaScript y se retira al pintar datos o a los 4 s
-- [ ] Con «reducir movimiento» no hay animación
-- [ ] Tiempos medidos con Playwright en la versión compilada y anotados en esta tarea
+- [x] La pantalla de arranque se ve antes de cargar el JavaScript y se retira al pintar datos o a los 4 s
+- [x] Con «reducir movimiento» no hay animación
+- [x] Tiempos medidos con Playwright en la versión compilada y anotados en esta tarea
 
 ### T-027 · Pruebas completas y despliegue
 - **Fase:** F4
