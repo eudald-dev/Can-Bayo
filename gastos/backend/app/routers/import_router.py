@@ -87,6 +87,7 @@ async def import_csv(
     duplicados = 0
     pendientes = 0
     inicio = db.data_start(session)
+    ctx = cat.classification_context(session)  # reglas leídas una vez por extracto
     for row, ext_id in zip(result.rows, ids):
         if inicio and row.booking_date and row.booking_date < inicio:
             continue
@@ -94,7 +95,7 @@ async def import_csv(
             duplicados += 1
             continue
         existing.add(ext_id)
-        category_id = cat.classify(session, row.description, row.counterparty, row.amount)
+        category_id = cat.classify(session, row.description, row.counterparty, row.amount, ctx=ctx)
         status = "pendiente" if category_id is None else "auto"
         if category_id is None:
             pendientes += 1

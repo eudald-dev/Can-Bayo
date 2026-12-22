@@ -23,7 +23,7 @@ from . import database as db
 # Se crea la primera vez y, cuando cambia CATALOG_VERSION, se añaden al arrancar las
 # categorías que falten y se rehacen las reglas por defecto (las tuyas no se tocan).
 # ---------------------------------------------------------------------------
-CATALOG_VERSION = "2026-12-15b"
+CATALOG_VERSION = "2026-12-22"  # tu nombre solo en la contraparte de un ingreso ya no es traspaso
 
 # Grupos, en el orden en que se enseñan. Cada categoría del catálogo pertenece a uno.
 GROUPS = ["Comida y salir", "Moverse", "Casa y facturas", "Compras y personal", "Ocio",
@@ -188,6 +188,7 @@ DEFAULT_RULES: list[tuple[str, list[str]]] = [
                                 "plan fee", "revolut premium", "revolut plus", "revolut metal", "revolut ultra",
                                 "fx fee", "exchange fee", "cuota mantenimiento", "descubierto"]),
     ("Nómina / Ingresos", ["nomina", "salario", "sueldo", "salary", "payroll", "paga extra",
+                           "devoluciones tributarias", "devolucion de la renta",
                            "prestacion", "sepe", "pension", "honorarios", "factura cobrada"]),
     ("Bizum y reembolsos", ["devolucion", "reembolso", "refund", "abono", "reintegro compra", "cashback",
                             "bizum recibido", "bizum de", "payment from"]),
@@ -306,7 +307,7 @@ def upgrade_catalog(session: Session, force: bool = False) -> bool:
         for t in session.query(db.Transaction).filter(
             (db.Transaction.category_id.is_(None)) | (db.Transaction.category_id != own)
         ).all():
-            if is_own_transfer(t.description, t.counterparty):
+            if is_own_transfer(t.description, t.counterparty, t.amount):
                 t.category_id, t.status = own, "auto"
         session.commit()
     reclassify_auto(session)
@@ -345,7 +346,19 @@ def _merge_old_categories(session: Session) -> None:
         session.flush()
 
 
-def _category_by_name(session: Session, name: str) -> int | None:
+def classification_context(session: Session) -> dict:
+    """Reglas y categorías leídas UNA vez para clasificar muchos movimientos seguidos
+    (reclasificar, sincronizar, importar): sin esto, cada movimiento releía las ~750 reglas,
+    y contra Supabase eso son decenas de segundos."""
+    return {
+        "rules": session.query(db.Rule).order_by(db.Rule.priority.asc(), db.Rule.id.asc()).all(),
+        "cats": {normalize(c.name): c.id for c in session.query(db.Category).all()},
+    }
+
+
+def _category_by_name(session: Session, name: str, ctx: dict | None = None) -> int | None:
+    if ctx is not None:
+        return ctx["cats"].get(normalize(name))
     for c in session.query(db.Category).all():
         if normalize(c.name) == normalize(name):
             return c.id
@@ -463,39 +476,49 @@ def owner_names() -> list[str]:
     return [normalize(n) for n in (get_settings().owner_names or "").split(",") if len(normalize(n)) >= 3]
 
 
-def is_own_transfer(description: str, counterparty: str) -> bool:
-    texto = normalize(f"{counterparty} {description}")
-    if re.match(r"^(?:anul\.?\s*)?(?:compra tarj|card payment)", normalize(description)):
+def is_own_transfer(description: str, counterparty: str, amount: float | None = None) -> bool:
+    """¿Dinero entre tus cuentas? Tu nombre en el concepto («ABONO TRANSFERENCIA DE <tu nombre>…»,
+    «To <tu nombre>…») lo dice. Tu nombre solo en la contraparte vale para lo que sale (pagas a una
+    cuenta tuya), pero no para lo que entra: ahí algunos bancos ponen al receptor (tú), y una
+    nómina parecía un traspaso."""
+    desc = normalize(description)
+    if re.match(r"^(?:anul\.?\s*)?(?:compra tarj|card payment)", desc):
         return False  # un pago con tarjeta nunca es un traspaso, aunque salga tu nombre
-    return any(_word_re(n).search(texto) for n in owner_names())
+    names = owner_names()
+    if any(_word_re(n).search(desc) for n in names):
+        return True
+    if amount is not None and amount > 0:
+        return False
+    return any(_word_re(n).search(normalize(counterparty)) for n in names)
 
 
 def classify(
     session: Session, description: str, counterparty: str, amount: float | None = None,
-    mcc: str | None = None,
+    mcc: str | None = None, ctx: dict | None = None,
 ) -> int | None:
     """Devuelve el id de categoría o None si queda pendiente.
 
     Orden: traspasos a tu nombre → Bizum a personas (pendientes) → reglas por prioridad
     (100 = aprendidas, 450 = concretas, 500 = generales) → Bizum recibidos → código MCC.
     """
-    if is_own_transfer(description, counterparty):
-        return _category_by_name(session, "Entre mis cuentas")
+    if is_own_transfer(description, counterparty, amount):
+        return _category_by_name(session, "Entre mis cuentas", ctx)
     if is_personal_bizum(description, counterparty, amount):
         return None
     texto = normalize(f"{counterparty} {description}")
     comercio = normalize(counterparty)
 
-    rules = session.query(db.Rule).order_by(db.Rule.priority.asc(), db.Rule.id.asc()).all()
+    rules = ctx["rules"] if ctx is not None else (
+        session.query(db.Rule).order_by(db.Rule.priority.asc(), db.Rule.id.asc()).all())
     for rule in rules:
         if _rule_matches(rule, texto, comercio):
             return rule.category_id
     # Un Bizum que te mandan suele ser tu parte de algo pagado a medias.
     if amount is not None and amount > 0 and _BIZUM.search(texto):
-        return _category_by_name(session, "Bizum y reembolsos")
+        return _category_by_name(session, "Bizum y reembolsos", ctx)
     by_mcc = mcc_category(mcc)
     if by_mcc:
-        return _category_by_name(session, by_mcc)
+        return _category_by_name(session, by_mcc, ctx)
     return None
 
 
@@ -577,8 +600,9 @@ def reclassify_pending(session: Session) -> int:
     Devuelve cuántos movimientos han dejado de estar pendientes.
     """
     fixed = 0
+    ctx = classification_context(session)
     for txn in session.query(db.Transaction).filter(db.Transaction.status == "pendiente").all():
-        category_id = classify(session, txn.description, txn.counterparty, txn.amount, txn.mcc)
+        category_id = classify(session, txn.description, txn.counterparty, txn.amount, txn.mcc, ctx)
         if category_id is not None:
             txn.category_id = category_id
             txn.status = "auto"
@@ -594,8 +618,9 @@ def reclassify_auto(session: Session) -> int:
     Devuelve cuántos movimientos han cambiado.
     """
     changed = 0
+    ctx = classification_context(session)
     for txn in session.query(db.Transaction).filter(db.Transaction.status == "auto").all():
-        category_id = classify(session, txn.description, txn.counterparty, txn.amount, txn.mcc)
+        category_id = classify(session, txn.description, txn.counterparty, txn.amount, txn.mcc, ctx)
         if category_id != txn.category_id:
             txn.category_id = category_id
             txn.status = "pendiente" if category_id is None else "auto"

@@ -193,6 +193,12 @@ def _account_uid(acc) -> str:
     return acc.get("uid") or acc.get("account_id", {}).get("iban", "") or acc.get("identification", "")
 
 
+def _unless_owner(name: str) -> str:
+    """El nombre, salvo que sea el tuyo (OWNER_NAMES)."""
+    n = cat.normalize(name)
+    return "" if any(o in n for o in cat.owner_names()) else name
+
+
 def _map_transaction(raw: dict) -> dict:
     amount = _num(raw.get("transaction_amount", {}).get("amount", 0))
     currency = raw.get("transaction_amount", {}).get("currency", "EUR")
@@ -208,10 +214,14 @@ def _map_transaction(raw: dict) -> dict:
     else:
         description = str(rinfo or "")
 
+    # La contraparte es la OTRA parte: a quien pagas (creditor) o quien te paga (debtor). Si falta,
+    # el otro campo suele ser el titular de la cuenta (tú) y no sirve: una nómina parecía un traspaso.
+    creditor = (raw.get("creditor") or {}).get("name", "")
+    debtor = (raw.get("debtor") or {}).get("name", "")
     if amount < 0:
-        counterparty = (raw.get("creditor") or {}).get("name", "") or (raw.get("debtor") or {}).get("name", "")
+        counterparty = creditor or _unless_owner(debtor)
     else:
-        counterparty = (raw.get("debtor") or {}).get("name", "") or (raw.get("creditor") or {}).get("name", "")
+        counterparty = debtor or _unless_owner(creditor)
 
     ext = (
         raw.get("entry_reference")
@@ -250,6 +260,7 @@ def upsert_transactions(session: Session, account: db.Account, raw_txns: list[di
     sirve para no meter dos veces el mismo dentro de una descarga (Enable Banking no garantiza
     ids únicos) y para saber qué cargos «en curso» ya no existen."""
     seen = seen if seen is not None else set()
+    ctx = cat.classification_context(session)  # reglas leídas una vez por descarga
     borrados = db.deleted_ids(session, account.id)
     inicio = db.data_start(session)
     added = 0
@@ -269,7 +280,7 @@ def upsert_transactions(session: Session, account: db.Account, raw_txns: list[di
         seen.add(ext)
         if ext in borrados or session.query(db.Transaction.id).filter_by(account_id=account.id, external_id=ext).first():
             continue
-        category_id = cat.classify(session, m["description"], m["counterparty"], m["amount"], m["mcc"])
+        category_id = cat.classify(session, m["description"], m["counterparty"], m["amount"], m["mcc"], ctx)
         session.add(
             db.Transaction(
                 account_id=account.id,

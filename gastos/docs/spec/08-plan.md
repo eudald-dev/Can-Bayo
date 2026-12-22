@@ -326,7 +326,7 @@ Exportar los datos de producción (movimientos, categorías, reglas, presupuesto
 
 ## F4 · Mi dinero y Gastos 2.0
 
-> Pedido por el usuario el 2026-12-22: mejor carga inicial con animación, visualización de gastos por mes mucho mejor, avisos en el móvil, cálculo por categoría y mes, y ver el dinero total unificando Sabadell (4,07 €) y Revolut (4,06 €). Al terminar y probarlo todo, desplegar. Se hacen en este orden, una a una.
+> Pedido por el usuario el 2026-12-22: mejor carga inicial con animación, visualización de gastos por mes mucho mejor, avisos en el móvil, cálculo por categoría y mes, y ver el dinero total unificando Sabadell (4,07 €) y Revolut (4,06 €). Al terminar y probarlo todo, desplegar. Se hacen en este orden, una a una. Las comprobaciones con los datos reales de Revolut (T-020, T-022 y T-023) se cierran tras desplegar, en T-027: dependen de que la sincronización recupere la cuenta en euros.
 
 ### T-020 · Revolut completo: bolsillos con el mismo IBAN
 - **Fase:** F4
@@ -334,16 +334,19 @@ Exportar los datos de producción (movimientos, categorías, reglas, presupuesto
 - **Cubre:** RN-012, RF-002, RF-003, RNF-012
 - **Depende de:** T-001
 
-Error encontrado: Revolut da el mismo IBAN a sus bolsillos (euros y florines) y `_merge_previous_account()` fusiona solo por IBAN, así que al registrar el bolsillo en florines borró la cuenta en euros: ningún movimiento de Revolut en euros ha llegado a la app. Se corrige la fusión (mismo IBAN **y** moneda, y solo entre conexiones distintas), las cuentas que falten de una sesión vigente se recuperan solas en cada sincronización (`GET /sessions/{id}` de Enable Banking, sin volver a autorizar) y se recupera la cuenta en euros en los datos reales, con copia de seguridad previa (`migrate_to_postgres.py --descargar`).
+Error encontrado: Revolut da el mismo IBAN a sus bolsillos (euros y florines) y `_merge_previous_account()` fusiona solo por IBAN, así que al registrar el bolsillo en florines borró la cuenta en euros: ningún movimiento de Revolut en euros ha llegado a la app. Se corrige la fusión (mismo IBAN **y** moneda, y solo entre conexiones distintas), las cuentas que falten de una sesión vigente se recuperan solas en cada sincronización (`GET /sessions/{id}` de Enable Banking, sin volver a autorizar) y se recupera la cuenta en euros en los datos reales, con copia de seguridad previa (`migrate_to_postgres.py --descargar`). Después se completa el historial de Revolut anterior al primer movimiento que da el banco con los del CSV ya clasificados en la base de datos local (aceptado por el usuario el 22/12): sin solapes ni duplicados y conservando categorías y estados.
 
-**Archivos / áreas:** `backend/app/enablebanking.py`, `backend/app/sync.py`, `backend/tests/test_enablebanking.py`.
+**Archivos / áreas:** `backend/app/enablebanking.py`, `backend/app/sync.py`, `backend/tests/test_operacion.py`.
+
+Código desplegado el 2026-12-22 (fusión por IBAN y moneda, recuperación en cada sincronización). Copia de Supabase descargada antes de tocar nada.
 
 **Criterios de hecho**
-- [ ] Test: dos bolsillos con el mismo IBAN en una misma sesión quedan como dos cuentas
-- [ ] Test: al reconectar, mismo IBAN y moneda se fusionan; distinta moneda no
-- [ ] Test: una cuenta de la sesión que falta en la base de datos se recupera en la siguiente sincronización
-- [ ] Copia de seguridad de Supabase descargada antes de tocar los datos reales
+- [x] Test: dos bolsillos con el mismo IBAN en una misma sesión quedan como dos cuentas
+- [x] Test: al reconectar, mismo IBAN y moneda se fusionan; distinta moneda no
+- [x] Test: una cuenta de la sesión que falta en la base de datos se recupera en la siguiente sincronización
+- [x] Copia de seguridad de Supabase descargada antes de tocar los datos reales
 - [ ] La cuenta de Revolut en euros aparece con sus movimientos y su saldo (comprobado solo con recuentos)
+- [ ] Historial anterior completado desde el CSV sin solapes ni duplicados (comprobado solo con recuentos)
 
 ### T-021 · Todo en euros
 - **Fase:** F4
@@ -383,17 +386,19 @@ Código hecho el 2026-12-22 (`dinero.py`, `/api/dinero`, `line-chart.ts`, `pages
 
 ### T-023 · Cifras por categoría y mes, revisadas
 - **Fase:** F4
-- **Estado:** pendiente
+- **Estado:** en curso
 - **Cubre:** RNF-012, RN-003, RF-009, RF-010
 - **Depende de:** T-020, T-021
 
 Tests de coherencia entre `/api/dashboard`, `/dashboard/mensual`, `/dashboard/matriz`, `/dashboard/categoria/{id}`, `/budgets` y `/dashboard/mes`; un cargo «en curso» y su confirmación cuentan una vez; recargas de Revolut desde Sabadell reconocidas como traspaso en los dos lados con los textos de Enable Banking; auditoría de los datos reales (solo recuentos y totales).
 
-**Archivos / áreas:** `backend/app/stats.py`, `categorization.py` (reglas de traspaso para los textos de Enable Banking), `tests/test_coherencia.py` (nuevo).
+**Archivos / áreas:** `backend/app/stats.py`, `categorization.py` (reglas de traspaso para los textos de Enable Banking), `enablebanking.py`, `tests/test_coherencia.py` (nuevo).
+
+Hecho el 2026-12-22: la auditoría (copia local de producción, solo recuentos) encontró 12 ingresos guardados como «Entre mis cuentas»: el banco pone al receptor (tú) como contraparte de lo que entra y `is_own_transfer` lo tomaba por un traspaso. Corregido en los dos sitios (`_map_transaction`: la contraparte de un ingreso es quien paga; `is_own_transfer`: en un ingreso tu nombre solo cuenta si va en el concepto) y, con el catálogo `2026-12-22`, se reclasifican solos al arrancar (simulado sobre la copia: 12 cambios, ninguno de lo asignado a mano). Las reglas se cargan una vez por lote (`classification_context`). Recargas: en Sabadell, todas como traspaso; en Revolut, los textos de Enable Banking del bolsillo en florines («Exchanged to/from») ya lo son y «Top-Up» está en el catálogo. Quedan para T-027: ver los textos reales de la cuenta en euros cuando se recupere y decidir con Eu 4 recargas a Revolut que asignó a mano a otras categorías (contarían doble cuando lleguen los movimientos de Revolut).
 
 **Criterios de hecho**
-- [ ] Test: para cada mes, la suma por categorías coincide con el total del mes en todos los endpoints
-- [ ] Test: un cargo en curso y su confirmación cuentan una sola vez
+- [x] Test: para cada mes, la suma por categorías coincide con el total del mes en todos los endpoints (`/dashboard/mes` se añade al test en T-024)
+- [x] Test: un cargo en curso y su confirmación cuentan una sola vez
 - [ ] Recargas Sabadell → Revolut como traspaso en los dos lados (textos reales de Enable Banking)
 - [ ] Auditoría de los datos reales sin anomalías pendientes, anotada solo con recuentos
 
@@ -409,6 +414,7 @@ Endpoint del informe del mes y, en el frontend, curva del mes, calendario con ho
 
 **Criterios de hecho**
 - [ ] Test de API-017: días, acumulados (mes, anterior y normal) y categorías frente a su media
+- [ ] `/dashboard/mes` añadido al test de coherencia (RNF-012)
 - [ ] Curva, calendario con hoja del día y categorías frente a su media en el Resumen; barras apiladas en Mes a mes
 - [ ] Gráficos revisados contra los antipatrones de la guía `dataviz` y comprobados con capturas a 390 px en claro y oscuro
 - [ ] Build sin superar los presupuestos de tamaño
@@ -459,4 +465,5 @@ Tests, build, recorrido de extremo a extremo con Playwright contra una copia loc
 - [ ] Recorrido con Playwright por Resumen, Mi dinero, Mes a mes y Avisos sobre una copia local de los datos
 - [ ] Desplegado con `npx vercel --prod` y `/api/health` sin nada pendiente de configurar
 - [ ] Los dos cron diarios aparecen en Vercel
+- [ ] Tras sincronizar en producción (solo recuentos): cuenta de Revolut en euros recuperada, historial completado, recargas como traspaso en los dos lados y «Tu dinero» igual a los saldos del banco (cierra T-020, T-022 y T-023)
 - [ ] Spec validada y CHANGELOG 0.3.0 cerrado

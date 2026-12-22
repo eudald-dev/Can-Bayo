@@ -514,7 +514,7 @@ Los Bizum a personas («PAGO BIZUM X», «Bizum payment to: X», importe negativ
 Reglas aprendidas (prioridad 100) > comercios conocidos del usuario (200, solo en su base de datos, nunca en el repositorio) > reglas por defecto (500, por palabra entera). Al aprender se usa el comercio (`merchant_key`), nunca la primera palabra de la descripción.
 
 ### RN-003 · Tipos de categoría y cálculo neto
-`gasto`, `ingreso` y `traspaso`. Los traspasos (entre cuentas propias) no cuentan ni como gasto ni como ingreso. Cada categoría cuenta su neto: las devoluciones restan del gasto de su categoría; el neto va a gastos o ingresos según su signo. Cada fila muestra además entradas y salidas.
+`gasto`, `ingreso` y `traspaso`. Los traspasos (entre cuentas propias) no cuentan ni como gasto ni como ingreso. Es traspaso lo que lleva tu nombre en el concepto, o lo que sale hacia una cuenta a tu nombre; lo que entra con tu nombre solo como receptor (una nómina) no lo es. Cada categoría cuenta su neto: las devoluciones restan del gasto de su categoría; el neto va a gastos o ingresos según su signo. Cada fila muestra además entradas y salidas.
 
 ### RN-004 · Avisos de presupuesto
 Avisos al cruzar el 80 % y el 100 %, una vez por categoría y mes. Si se cruzan los dos a la vez, un solo aviso. Al cambiar un límite, lo ya superado se marca como avisado sin enviar. La base del % es un valor fijo o, si es 0, la media de ingresos de los 3 meses completos anteriores.

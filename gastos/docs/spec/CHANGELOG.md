@@ -24,6 +24,7 @@ Formato: versión, fecha y cambios agrupados en Añadido / Cambiado / Descartado
 ### Corregido (encontrado al planificar)
 - Revolut: la cuenta en euros se borró al registrar el bolsillo en florines (mismo IBAN); ningún movimiento de Revolut en euros llegaba a la app (T-020, RN-012).
 - Los movimientos del bolsillo en florines se sumaban como euros (T-021, RN-010).
+- Ingresos con tu nombre como receptor (nóminas, devoluciones) se contaban como traspaso entre tus cuentas y no salían en los ingresos: se reclasifican solos al arrancar (T-023, RN-003).
 
 ## [0.2.0] - 2026-12-15
 ### Añadido

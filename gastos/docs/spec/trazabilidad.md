@@ -18,7 +18,7 @@
 | RF-010 | Detalle de categoría y Mes a mes | Should | HU-005 | UI-003, UI-006 | — | T-001, T-022, T-023, T-024 | 🟡 en curso |
 | RF-011 | Presupuestos | Should | HU-006 | UI-007, UI-017 | — | T-001, T-025 | 🟡 en curso |
 | RF-012 | Avisos push | Should | HU-006, HU-020 | UI-007, UI-017 | — | T-001, T-025 | 🟡 en curso |
-| RF-027 | Mi dinero: saldo total unificado | Must | HU-018 | UI-016 | API-015, API-016 | T-021, T-022 | ⏳ pendiente |
+| RF-027 | Mi dinero: saldo total unificado | Must | HU-018 | UI-016 | API-015, API-016 | T-021, T-022 | 🟡 en curso |
 | RF-028 | Informe visual del mes | Must | HU-019 | — | API-017 | T-024 | ⏳ pendiente |
 | RF-029 | Avisos útiles y configurables | Should | HU-020 | UI-017 | API-018, API-019, API-020 | T-025 | ⏳ pendiente |
 | RF-013 | Casa en la navegación principal | Must | HU-007 | UI-009 | — | T-004, T-009 | ✅ hecho |
@@ -52,11 +52,11 @@
 | RNF-009 | Dispositivos y consultas de estado | — | ⚪ sin tareas |
 | RNF-010 | Registro y diagnóstico | — | ⚪ sin tareas |
 | RNF-011 | Calidad del código | T-027 | ⏳ pendiente |
-| RNF-012 | Exactitud de las cifras | T-020, T-021, T-023, T-024, T-027 | ⏳ pendiente |
+| RNF-012 | Exactitud de las cifras | T-020, T-021, T-023, T-024, T-027 | 🟡 en curso |
 
 ## Progreso del plan
 
-- Tareas: 27 · hechas: 7 · progreso: 25.9 %
-- En curso: T-002, T-003, T-005, T-014
-- Siguiente: T-020 · Revolut completo: bolsillos con el mismo IBAN
+- Tareas: 27 · hechas: 8 · progreso: 29.6 %
+- En curso: T-002, T-003, T-005, T-014, T-020, T-022, T-023
+- Siguiente: T-026 · Arranque con animación
 
