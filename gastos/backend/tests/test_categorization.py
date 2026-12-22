@@ -81,7 +81,7 @@ def test_al_aprender_se_reclasifican_los_pendientes_parecidos():
 
 def test_reglas_por_defecto_buscan_palabras_enteras():
     s = make_session()
-    # "bar" no casa con "Barcelona" ni "dia" con "Claudia"
+    # "bar" no casa con "Barcelona" ni "dia" con "Comedia"
     assert cat_name(s, cat.classify(s, "COMPRA TARJ. 1234XXXXXXXX9999 RENFE CERCANIAS-BARCELONA", "")) == "Transporte"
     assert cat.classify(s, "COMPRA TARJ. 1234XXXXXXXX9999 TALLER NORTE-BARCELONA", "") is None
     assert cat_name(s, cat.classify(s, "COMPRA TARJ. 1234XXXXXXXX9999 BAR CENTRAL-BARCELONA", "")) == "Restaurantes y bares"
@@ -289,8 +289,8 @@ def test_catalogo_fiestas_tabaco_y_traspasos_propios():
     assert n("Card payment", "Anthropic", -20.0) == "Suscripciones"
     assert n("Card payment", "Netflix", -13.99) == "Suscripciones"
     # Lo que va a tu nombre es un traspaso entre tus cuentas (no cuenta como ingreso ni gasto)
-    assert n("TRANSFERENCIA A EUDALD LLADO PEREZ", "", -300.0) == "Entre mis cuentas"
-    assert n("Payment from EUDALD LLADO PEREZ", "", 300.0) == "Entre mis cuentas"
+    assert n("TRANSFERENCIA A EUDALD EJEMPLO", "", -300.0) == "Entre mis cuentas"
+    assert n("Payment from EUDALD EJEMPLO", "", 300.0) == "Entre mis cuentas"
     assert n("Top-Up by *1234", "", 100.0) == "Entre mis cuentas"
     assert s.query(db.Category).filter_by(name="Entre mis cuentas").one().kind == "traspaso"
     # Un Bizum que te mandan → reembolsos; uno que envías sigue pendiente
@@ -321,7 +321,7 @@ def test_base_con_catalogo_viejo_se_pone_al_dia():
         s.delete(c)
     s.get(db.Setting, "catalogo").value = "viejo"
     rows = [("1", "GLOVO APP", "auto", rest.id), ("2", "ESTANCO 5", "pendiente", None),
-            ("3", "GLOVO APP", "manual", ocio.id), ("4", "TRANSFERENCIA DE EUDALD LLADO", "manual", nomina.id)]
+            ("3", "GLOVO APP", "manual", ocio.id), ("4", "TRANSFERENCIA DE EUDALD EJEMPLO", "manual", nomina.id)]
     for ext, desc, st, cid in rows:
         s.add(db.Transaction(account_id="a", external_id=ext, amount=-10, description=desc, status=st, category_id=cid))
     s.commit()
@@ -332,6 +332,20 @@ def test_base_con_catalogo_viejo_se_pone_al_dia():
     assert got["3"] == ("Ocio y cultura", "manual")        # lo tuyo no se toca
     assert got["4"] == ("Entre mis cuentas", "auto")       # salvo tus traspasos
     assert cat.upgrade_catalog(s) is False                 # una sola vez por versión
+
+
+def test_catalogo_nunca_retrocede():
+    """Un despliegue antiguo que siga vivo (URL fija de Vercel) no deshace el catálogo nuevo."""
+    s = make_session()
+    assert s.get(db.Setting, "catalogo").value == cat.CATALOG_VERSION
+    s.get(db.Setting, "catalogo").value = "2999-01-01"    # lo puso un código más nuevo que este
+    s.commit()
+    assert cat.upgrade_catalog(s) is False
+    assert s.get(db.Setting, "catalogo").value == "2999-01-01"
+    s.get(db.Setting, "catalogo").value = "2000-01-01"    # uno más viejo: sí se pone al día
+    s.commit()
+    assert cat.upgrade_catalog(s) is True
+    assert s.get(db.Setting, "catalogo").value == cat.CATALOG_VERSION
 
 
 def test_guardar_solo_desde_una_fecha():

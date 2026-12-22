@@ -180,6 +180,8 @@ Vercel en plan gratuito no mantiene procesos vivos: nada de bucles ni conexiones
 | local móvil | probar en el móvil en la wifi | IP local o `tailscale serve` (HTTPS) | `arrancar.py --movil` |
 | producción | uso diario | dominio de Vercel (HTTPS) | `vercel deploy` desde la carpeta del proyecto (`vercel.json` con servicios `web` y `api`) |
 
+**Una sola dirección de producción.** Cada despliegue de Vercel sigue vivo en su URL fija (`mis-gastos-<id>-….vercel.app`), con su código y contra la misma base de datos. La app se instala y se abre siempre desde la dirección de producción, que apunta al último despliegue. Los antiguos se borran (`vercel remove`), salvo el anterior, que sirve para volver atrás. Por si alguno se abre, el catálogo de categorías solo avanza: un código antiguo nunca deshace el de uno nuevo (`upgrade_catalog`).
+
 **Arrancar en local:**
 ```bash
 python gastos/arrancar.py          # instala, crea .env, arranca backend y frontend

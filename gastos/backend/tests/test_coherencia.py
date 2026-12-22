@@ -46,18 +46,18 @@ def cid(s, name):
 # ---------------------------------------------------------------------------
 def test_una_nomina_con_tu_nombre_como_receptor_no_es_traspaso():
     s = make_session()
-    nomina = cat.classify(s, "NOMINA DE EMPRESA EJEMPLO SA", "ANA PEREZ", 2100.0)
+    nomina = cat.classify(s, "NOMINA DE EMPRESA EJEMPLO SA", "ANA EJEMPLO", 2100.0)
     assert nomina == cid(s, "Nómina / Ingresos")
     own = cid(s, "Entre mis cuentas")
-    assert cat.classify(s, "ABONO TRANSFERENCIA DE Ana Perez", "", 10.0) == own  # tu nombre en el concepto
-    assert cat.classify(s, "TRANSFERENCIA A CUENTA", "ANA PEREZ", -50.0) == own  # sale hacia otra cuenta tuya
-    assert cat.classify(s, "COMPRA TARJ. 1234XXXXXXXX9999 TIENDA-CIUDAD", "ANA PEREZ", -5.0) != own
+    assert cat.classify(s, "ABONO TRANSFERENCIA DE Ana Ejemplo", "", 10.0) == own  # tu nombre en el concepto
+    assert cat.classify(s, "TRANSFERENCIA A CUENTA", "ANA EJEMPLO", -50.0) == own  # sale hacia otra cuenta tuya
+    assert cat.classify(s, "COMPRA TARJ. 1234XXXXXXXX9999 TIENDA-CIUDAD", "ANA EJEMPLO", -5.0) != own
 
 
 def test_la_contraparte_de_un_ingreso_es_quien_paga_nunca_tu():
     raw = {"transaction_amount": {"amount": "2100", "currency": "EUR"}, "credit_debit_indicator": "CRDT",
            "booking_date": "2026-11-27", "remittance_information": ["NOMINA DE EMPRESA EJEMPLO SA"],
-           "creditor": {"name": "ANA PEREZ"}}
+           "creditor": {"name": "ANA EJEMPLO"}}
     assert eb._map_transaction(raw)["counterparty"] == ""
     raw["debtor"] = {"name": "EMPRESA EJEMPLO SA"}
     assert eb._map_transaction(raw)["counterparty"] == "EMPRESA EJEMPLO SA"
@@ -67,10 +67,10 @@ def test_reclasificar_corrige_las_nominas_guardadas_como_traspaso():
     s = make_session()
     own = cid(s, "Entre mis cuentas")
     s.add(db.Transaction(account_id="a", external_id="n1", booking_date=date(2025, 3, 27), amount=2100.0,
-                         description="NOMINA DE EMPRESA EJEMPLO SA", counterparty="ANA PEREZ",
+                         description="NOMINA DE EMPRESA EJEMPLO SA", counterparty="ANA EJEMPLO",
                          category_id=own, status="auto"))
     s.add(db.Transaction(account_id="a", external_id="m1", booking_date=date(2025, 3, 28), amount=2100.0,
-                         description="NOMINA DE EMPRESA EJEMPLO SA", counterparty="ANA PEREZ",
+                         description="NOMINA DE EMPRESA EJEMPLO SA", counterparty="ANA EJEMPLO",
                          category_id=own, status="manual"))  # lo que pusiste tú no se toca
     s.commit()
     assert cat.reclassify_auto(s) == 1

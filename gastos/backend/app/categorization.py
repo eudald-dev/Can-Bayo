@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from datetime import date
 from functools import lru_cache
 
 from sqlalchemy.orm import Session
@@ -20,8 +21,9 @@ from . import database as db
 
 # ---------------------------------------------------------------------------
 # Catálogo de categorías y reglas por defecto. Pensado para España.
-# Se crea la primera vez y, cuando cambia CATALOG_VERSION, se añaden al arrancar las
-# categorías que falten y se rehacen las reglas por defecto (las tuyas no se tocan).
+# Se crea la primera vez y, cuando sube CATALOG_VERSION (una fecha, nunca hacia atrás), se
+# añaden al arrancar las categorías que falten y se rehacen las reglas por defecto (las
+# tuyas no se tocan).
 # ---------------------------------------------------------------------------
 CATALOG_VERSION = "2026-12-22"  # tu nombre solo en la contraparte de un ingreso ya no es traspaso
 
@@ -269,12 +271,23 @@ def seed_categories_and_rules(session: Session) -> None:
     upgrade_catalog(session)
 
 
+def _catalog_is_current(stored: str | None) -> bool:
+    """La versión guardada es la de este código o una posterior. Las versiones son fechas y
+    solo avanzan: un despliegue antiguo que siga vivo (cada uno de Vercel tiene su URL fija)
+    nunca deshace el catálogo de uno nuevo. Lo que no es una fecha cuenta como antiguo."""
+    try:
+        return date.fromisoformat(stored or "") >= date.fromisoformat(CATALOG_VERSION)
+    except ValueError:
+        return False
+
+
 def upgrade_catalog(session: Session, force: bool = False) -> bool:
     """Añade las categorías del catálogo que falten (por nombre) y rehace las reglas por
     defecto. Tus reglas aprendidas y tus categorías no se tocan. Después reclasifica lo
-    pendiente y lo automático. Solo trabaja si CATALOG_VERSION ha cambiado."""
+    pendiente y lo automático. Solo trabaja si la versión guardada es anterior a
+    CATALOG_VERSION (nunca hacia atrás)."""
     row = session.get(db.Setting, "catalogo")
-    if row is not None and row.value == CATALOG_VERSION and not force:
+    if row is not None and _catalog_is_current(row.value) and not force:
         return False
     _merge_old_categories(session)
     existing = {normalize(c.name): c for c in session.query(db.Category).all()}
