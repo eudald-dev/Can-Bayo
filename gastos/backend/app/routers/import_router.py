@@ -101,7 +101,7 @@ async def import_csv(
         session.add(
             db.Transaction(
                 account_id=account.id, external_id=ext_id, booking_date=row.booking_date,
-                value_date=row.booking_date, amount=row.amount, currency="EUR",
+                value_date=row.booking_date, amount=row.amount, currency="EUR", amount_eur=row.amount,
                 description=row.description, counterparty=row.counterparty,
                 bank_status="booked", category_id=category_id, status=status,
             )

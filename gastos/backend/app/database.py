@@ -173,6 +173,8 @@ class Transaction(Base):
     value_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     amount: Mapped[float] = mapped_column(Float)  # negativo = gasto, positivo = ingreso
     currency: Mapped[str] = mapped_column(String, default="EUR")
+    # En euros (RN-010): igual a `amount` si es EUR; con el cambio del BCE si no; nulo = sin cambio.
+    amount_eur: Mapped[float | None] = mapped_column(Float, nullable=True)
     description: Mapped[str] = mapped_column(Text, default="")
     counterparty: Mapped[str] = mapped_column(String, default="")  # comercio / contraparte
     mcc: Mapped[str] = mapped_column(String, default="")  # merchant category code
@@ -188,6 +190,16 @@ class Transaction(Base):
 
     account: Mapped["Account"] = relationship(back_populates="transactions")
     category: Mapped["Category | None"] = relationship()
+
+
+class FxRate(Base):
+    """Cambio de referencia del BCE: unidades de `currency` por 1 € (RN-010). Datos públicos."""
+
+    __tablename__ = "fx_rates"
+
+    currency: Mapped[str] = mapped_column(String, primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    rate: Mapped[float] = mapped_column(Float)
 
 
 class DeletedTransaction(Base):

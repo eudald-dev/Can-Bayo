@@ -347,7 +347,7 @@ Error encontrado: Revolut da el mismo IBAN a sus bolsillos (euros y florines) y 
 
 ### T-021 · Todo en euros
 - **Fase:** F4
-- **Estado:** pendiente
+- **Estado:** hecha
 - **Cubre:** RN-010, RNF-012, RF-027
 - **Depende de:** T-001
 
@@ -355,11 +355,13 @@ Tabla `fx_rates` con los cambios del BCE, columna `transactions.amount_eur` (al 
 
 **Archivos / áreas:** `backend/app/fx.py` (nuevo), `database.py`, `enablebanking.py`, `routers/import_router.py`, `stats.py`, `budgets.py`, `tests/test_fx.py`.
 
+Hecho el 2026-12-22: `app/fx.py` (ficheros públicos del BCE: 90 días o histórico completo, una descarga al día por moneda como mucho), `fx_rates`, `transactions.amount_eur` (al guardar, tras cada sincronización y, los de euros, al arrancar) y `eur_of()` en todas las sumas. Comprobado con el histórico real del BCE: 2.560 HUF del 19/12/2025 son 6,62 €.
+
 **Criterios de hecho**
-- [ ] Test: un movimiento en florines se suma convertido con el cambio de su fecha (o el último anterior)
-- [ ] Test: sin cambio disponible, el movimiento queda fuera de las sumas y se cuenta como «sin cambio»
-- [ ] Test de coherencia con una cuenta en florines: ninguna suma usa el importe sin convertir
-- [ ] El acceso al BCE solo descarga ficheros públicos (no envía datos del usuario)
+- [x] Test: un movimiento en florines se suma convertido con el cambio de su fecha (o el último anterior)
+- [x] Test: sin cambio disponible, el movimiento queda fuera de las sumas y se cuenta como «sin cambio»
+- [x] Test de coherencia con una cuenta en florines: ninguna suma usa el importe sin convertir
+- [x] El acceso al BCE solo descarga ficheros públicos (no envía datos del usuario)
 
 ### T-022 · Mi dinero: saldo total unificado
 - **Fase:** F4

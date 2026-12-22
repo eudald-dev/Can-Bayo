@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from . import categorization as cat
 from . import database as db
+from .fx import eur_of
 
 PENDIENTE = {"category_id": None, "category_name": "Sin clasificar", "emoji": "⏳", "color": "#CBD5E1"}
 
@@ -31,15 +32,18 @@ def split(txns) -> tuple[list[dict], list[dict]]:
     cats: dict[int, db.Category] = {}
     pend = {"out": [0.0, 0], "in": [0.0, 0]}
     for t in txns:
+        amount = eur_of(t)
+        if amount is None:  # otra moneda sin cambio disponible: fuera de las sumas (RN-010)
+            continue
         c = t.category
         if c is None:
-            side = pend["out" if t.amount < 0 else "in"]
-            side[0] += abs(t.amount)
+            side = pend["out" if amount < 0 else "in"]
+            side[0] += abs(amount)
             side[1] += 1
             continue
         if c.kind == "traspaso":
             continue
-        flows[c.id][0 if t.amount > 0 else 1] += abs(t.amount)
+        flows[c.id][0 if amount > 0 else 1] += abs(amount)
         count[c.id] += 1
         cats[c.id] = c
 
@@ -152,10 +156,13 @@ def top_merchants(txns, limit: int = 6, sign: int = -1) -> list[dict]:
         c = t.category
         if c is not None and c.kind == "traspaso":
             continue
+        amount = eur_of(t)
+        if amount is None:
+            continue
         key, label = merchant_label(t.description, t.counterparty, t.amount)
         g = groups.setdefault(key, {"clave": key, "nombre": label, "net": 0.0, "count": 0,
                                     "cats": defaultdict(int)})
-        g["net"] += t.amount
+        g["net"] += amount
         g["count"] += 1
         g["cats"][c.id if c else None] += 1
     cats = {c.id: c for t in txns if (c := t.category) is not None}
@@ -189,10 +196,11 @@ def month_flows(txns, keys: list[str]) -> dict:
         if c is not None and c.kind == "traspaso":
             continue
         k = month_key(t.booking_date)
-        if k not in wanted:
+        amount = eur_of(t)
+        if k not in wanted or amount is None:
             continue
         cell = out[(c.id if c else None, k)]
-        cell[0 if t.amount > 0 else 1] += abs(t.amount)
+        cell[0 if amount > 0 else 1] += abs(amount)
         cell[2] += 1
     return out
 

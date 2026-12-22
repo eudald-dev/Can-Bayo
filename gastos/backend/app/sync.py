@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
-from . import backup, budgets
+from . import backup, budgets, fx
 from . import enablebanking as eb
 from .config import get_settings
 from . import database as db
@@ -48,6 +48,11 @@ def sync_all(session: Session, min_minutes: float = 0) -> dict:
         except eb.EnableBankingError as e:
             session.rollback()
             errors.append({"account": acc.id, "error": str(e)})
+    try:
+        fx.fill_amount_eur(session)  # movimientos en otra moneda → euros (RN-010)
+    except Exception as e:  # el cambio de moneda nunca debe tumbar la sincronización
+        session.rollback()
+        log.warning("No se pudieron pasar a euros: %s", e)
     if total_new:
         budgets.check_in_background()  # avisa si lo nuevo te pasa de algún límite
     return {"nuevos": total_new, "errores": errors, "omitidas": skipped, "recuperadas": recovered}

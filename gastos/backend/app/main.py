@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
 from . import categorization as cat
+from . import fx
 from .casa import router as casa_router
 from .casa import service as casa_service
 from .config import get_settings
@@ -38,6 +39,10 @@ async def lifespan(app: FastAPI):
     init_db()
     with SessionLocal() as session:
         cat.seed_categories_and_rules(session)
+        try:  # importes en euros de los movimientos antiguos (sin red: los de otra moneda, al sincronizar)
+            fx.fill_amount_eur(session, fetch=False)
+        except Exception:
+            session.rollback()
     # Sincronización con el banco cada AUTO_SYNC_HOURS y copia diaria de la base de datos.
     task = None
     # En Vercel no hay un proceso permanente: lo programado lo lanza el cron (/api/cron/sync).

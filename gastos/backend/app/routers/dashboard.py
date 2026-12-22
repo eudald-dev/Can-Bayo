@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from .. import budgets
 from .. import database as db
 from .. import schemas, stats
+from ..fx import eur_of
 from ..auth import require_auth
 from ..deps import get_db
 from ..stats import split  # noqa: F401  (se usa desde los tests y otros módulos)
@@ -96,16 +97,17 @@ def categoria(
     sign = 1 if c.kind == "ingreso" else -1  # gasto (y traspaso) se miden en positivo
 
     txns = stats.transactions(session, desde, hasta, category_id)
-    entradas = round(sum(t.amount for t in txns if t.amount > 0), 2)
-    salidas = round(-sum(t.amount for t in txns if t.amount < 0), 2)
+    txns = [t for t in txns if eur_of(t) is not None]  # todo en euros (RN-010)
+    entradas = round(sum(eur_of(t) for t in txns if eur_of(t) > 0), 2)
+    salidas = round(-sum(eur_of(t) for t in txns if eur_of(t) < 0), 2)
     neto = round(entradas - salidas, 2)
     # Ticket medio y el mayor, del lado que define la categoría (gastos, o ingresos).
-    side = [abs(t.amount) for t in txns if (t.amount > 0) == (sign > 0) and t.amount != 0]
+    side = [abs(eur_of(t)) for t in txns if (eur_of(t) > 0) == (sign > 0) and eur_of(t) != 0]
 
     anterior = None
     prev = stats.previous_window(desde, hasta or date.today()) if desde else None
     if prev:
-        anterior = round(sum(sign * t.amount for t in stats.transactions(session, *prev, category_id)), 2)
+        anterior = round(sum(sign * (eur_of(t) or 0) for t in stats.transactions(session, *prev, category_id)), 2)
 
     keys = stats.last_months(12)
     flows = stats.month_flows(stats.transactions(session, stats.month_bounds(keys[0])[0], None, category_id), keys)

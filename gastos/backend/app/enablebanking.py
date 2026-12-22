@@ -275,6 +275,8 @@ def upsert_transactions(session: Session, account: db.Account, raw_txns: list[di
                 account_id=account.id,
                 category_id=category_id,
                 status="pendiente" if category_id is None else "auto",
+                # En euros ya; en otra moneda se rellena con el cambio del BCE al acabar (RN-010).
+                amount_eur=m["amount"] if (m["currency"] or "EUR").upper() == "EUR" else None,
                 **m,
             )
         )
