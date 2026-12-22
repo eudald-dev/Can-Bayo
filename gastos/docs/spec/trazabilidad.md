@@ -51,12 +51,12 @@
 | RNF-008 | Uso táctil cómodo | — | ⚪ sin tareas |
 | RNF-009 | Dispositivos y consultas de estado | — | ⚪ sin tareas |
 | RNF-010 | Registro y diagnóstico | — | ⚪ sin tareas |
-| RNF-011 | Calidad del código | T-027 | ⏳ pendiente |
+| RNF-011 | Calidad del código | T-027 | 🟡 en curso |
 | RNF-012 | Exactitud de las cifras | T-020, T-021, T-023, T-024, T-027 | 🟡 en curso |
 
 ## Progreso del plan
 
 - Tareas: 27 · hechas: 10 · progreso: 37.0 %
-- En curso: T-002, T-003, T-005, T-014, T-020, T-022, T-023, T-025
+- En curso: T-002, T-003, T-005, T-014, T-020, T-022, T-023, T-025, T-027
 - Siguiente: —
 

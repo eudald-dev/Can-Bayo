@@ -474,7 +474,7 @@ Tiempos medidos con Playwright sobre la versión compilada, servida por el backe
 
 ### T-027 · Pruebas completas y despliegue
 - **Fase:** F4
-- **Estado:** pendiente
+- **Estado:** en curso
 - **Cubre:** RNF-011, RNF-012, RNF-006, RF-014
 - **Depende de:** T-020, T-021, T-022, T-023, T-024, T-025, T-026
 
@@ -482,10 +482,16 @@ Tests, build, recorrido de extremo a extremo con Playwright contra una copia loc
 
 **Archivos / áreas:** todo el proyecto; `gastos/vercel.json`; Vercel.
 
+Desplegado el 2026-12-22:
+- **Antes de desplegar.** Pasan los 124 tests del backend y el build sale sin avisos. Recorrido con Playwright a 390 y a 1280 px sobre la copia local, sin errores en la consola: Resumen (también la hoja de un día y el mes anterior), Mi dinero, Mes a mes y Avisos (Recibidos y Ajustes).
+- **Producción después del despliegue.** `/api/health` responde `ok` con `pendiente_configurar` vacío, y `vercel crons ls` muestra `/api/cron/sync` (05:00 UTC) y `/api/cron/tarde` (17:00 UTC).
+- **Lo que hizo el arranque en la base de datos.** Creó `notifications` y `fx_rates` y rellenó `amount_eur` de todos los movimientos en euros. Los 3 del bolsillo en florines se rellenan en la siguiente sincronización. Aplicó la reclasificación de T-023 (`catalogo` = 2026-12-22).
+- **Lo que falta.** La cuenta de Revolut en euros aún no está, porque no ha habido ninguna sincronización desde el arreglo de T-020. El historial del CSV se completará después con un script probado sobre una copia: 639 movimientos en la prueba, sin solapes, sin duplicados y sin repetir nada si se ejecuta dos veces.
+
 **Criterios de hecho**
-- [ ] Todos los tests de backend en verde y build sin errores ni avisos
-- [ ] Recorrido con Playwright por Resumen, Mi dinero, Mes a mes y Avisos sobre una copia local de los datos
-- [ ] Desplegado con `npx vercel --prod` y `/api/health` sin nada pendiente de configurar
-- [ ] Los dos cron diarios aparecen en Vercel
+- [x] Todos los tests de backend en verde y build sin errores ni avisos
+- [x] Recorrido con Playwright por Resumen, Mi dinero, Mes a mes y Avisos sobre una copia local de los datos
+- [x] Desplegado con `npx vercel --prod` y `/api/health` sin nada pendiente de configurar
+- [x] Los dos cron diarios aparecen en Vercel
 - [ ] Tras sincronizar en producción (solo recuentos): cuenta de Revolut en euros recuperada, historial completado, recargas como traspaso en los dos lados y «Tu dinero» igual a los saldos del banco (cierra T-020, T-022 y T-023)
 - [ ] Spec validada y CHANGELOG 0.3.0 cerrado

@@ -21,6 +21,7 @@ Formato: versión, fecha y cambios agrupados en Añadido / Cambiado / Descartado
 - Implementado T-024: informe del mes (API-017) con curva, calendario con hoja del día, categorías frente a su media y barras apiladas en Mes a mes.
 - Implementado T-025 (falta la prueba en el móvil): centro de avisos, preferencias por tipo, revisiones en los cron de mañana y tarde (API-018 a API-020) y pantalla Avisos con campana.
 - Implementado T-026: pantalla de arranque en `index.html` (UI-018) y entrada del Resumen por secciones al retirarse (UI-003). Tiempos medidos con Playwright anotados en la tarea.
+- Desplegado en producción el 2026-12-22 (T-027). Faltan las comprobaciones que dependen de la primera sincronización: la cuenta de Revolut en euros y el historial del CSV.
 ### Cambiado
 - 06-ui-ux: el sistema de diseño descrito pasa a ser el v2 «Claro y calmado» que ya estaba en el código (Inter, azul para acciones, verde y rojo con significado). UI-003 y UI-006 con la curva del mes, el calendario y las barras apiladas.
 - RNF-003 concreta la pantalla de arranque en `index.html` y la medición con Playwright.
